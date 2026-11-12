@@ -27,7 +27,7 @@ export type Paused = {
   readonly seat: string
   /** The seat's own words for why. */
   readonly detail: string
-  /** The person dismissed the red row; the pause holds. */
+  /** The person dismissed the paused row; the pause holds. */
   readonly acknowledged: boolean
 }
 

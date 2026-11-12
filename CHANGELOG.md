@@ -4,6 +4,11 @@ All notable changes to claude-council are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
+## Unreleased
+
+### Changed
+- The heads-up pause row is plain text behind a red `✗`. The whole line used to be bold red, which was heavy to read.
+
 ## 2026.11.2
 
 ### Added

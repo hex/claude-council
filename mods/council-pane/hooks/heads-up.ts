@@ -476,12 +476,12 @@ export function storedSession(stored: StoredSession): Session {
   return { ...stored, paused: stored.paused ?? null, resumes: stored.resumes ?? 0, phase: phase.kind === 'checking' ? { ...phase, resumes: phase.resumes ?? 0 } : phase }
 }
 
-/** The red row's Dismiss: the row goes, the pause stays. */
+/** The paused row's Dismiss: the row goes, the pause stays. */
 export function acknowledgePause(s: Session): Session {
   return s.paused === null ? s : { ...s, paused: { ...s.paused, acknowledged: true } }
 }
 
-/** The red row above the prompt while the pause is not dismissed. */
+/** The row above the prompt while the pause is not dismissed. */
 export function pausedLine(p: Paused): string {
   return `heads-up paused · ${p.seat}: ${p.detail}`
 }
@@ -677,7 +677,7 @@ export function isRepeat(m: Memory, topic: string): boolean {
  * The poller's transition. A note stamps offeredTurn with the turn the check
  * was launched in, so one landing after its turn ended counts against the
  * right turn; a repeat, none or failed returns to idle; quota or refused
- * returns to idle paused, the red row not yet dismissed, unless /heads-up on
+ * returns to idle paused, the paused row not yet dismissed, unless /heads-up on
  * resumed the session after the check launched: every later check would stop
  * the same way. Not checking -> unchanged.
  */

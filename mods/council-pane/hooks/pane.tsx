@@ -620,7 +620,7 @@ async function pollHeadsUp($: EngineInterface, state: PaneState, phase: Extract<
     state.headsUpReceipt = receiptLine(result)
     $.ui.invalidate('ui.render')
   }
-  // Told once, here: the pause stops every later check, and its red row reads
+  // Told once, here: the pause stops every later check, and its row reads
   // the session. A check launched before /heads-up on paused nothing, so it says nothing.
   if ((result.kind === 'quota' || result.kind === 'refused') && settled.paused !== null) {
     $.ui.log(checkLine(result))
@@ -748,13 +748,14 @@ function headsUpRow(
   )
 }
 
-// The pause, red as a failed check is, on one row: a narrow pane cuts the
-// seat's words, never the choice, drawn plain as the note's are.
+// The pause on one row: only the mark is red, the words plain as the note's
+// sentence is, since a whole bold red line was heavy to read (Alex, 2026-11-12).
+// A narrow pane cuts the seat's words, never the choice.
 function pausedRow(ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>, paused: Paused, dismiss: () => void) {
   return (
     <ui.Box key="heads-up-paused" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
       <ui.Box flexShrink={1}>
-        <ui.Text bold color={COLOR.danger} wrap="truncate-end">{`\u2717 ${pausedLine(paused)}`}</ui.Text>
+        <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${pausedLine(paused)}`}</ui.Text>
       </ui.Box>
       <ui.Box flexShrink={0}>
         <ui.Text>{'   '}</ui.Text>
