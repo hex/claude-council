@@ -839,7 +839,40 @@ function retryPresses($: EngineInterface, runDir: string) {
   }
 }
 
-// The offer's countdown and its two buttons, last on the row. A click presses
+// The band while a run is live: the sweep, the clock and the latest event,
+// then the buttons that apply now and Open pane, last on the row.
+function progressRow(
+  ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>,
+  surface: string,
+  progress: { bar: string; clock?: string; event: string },
+  buttons: RenderChildren[],
+  openPane: () => void,
+) {
+  return (
+    <ui.Box key="progress" flexDirection="row" gap={1} marginTop={1}>
+      {/* Only the event gives way when narrow. */}
+      {bandLabel(ui)}
+      <ui.Box flexShrink={0}>
+        <ui.Text>
+          <ui.Text color={COLOR.accent}>{'\u25cf'}</ui.Text>
+          {' running '}
+          {barText(ui, progress.bar, COLOR.accent)}
+          {progress.clock ? <ui.Text dimColor>{` ${progress.clock}`}</ui.Text> : null}
+        </ui.Text>
+      </ui.Box>
+      <ui.Box flexGrow={1} flexShrink={1}>
+        <ui.Text color={COLOR.hint} wrap="truncate-end">{`\u00b7 ${progress.event}`}</ui.Text>
+      </ui.Box>
+      <ui.Box flexShrink={0} flexDirection="row" gap={1}>
+        {buttons}
+        {actionButton(ui, surface, { key: 'progress:open', label: 'Open pane', onPress: openPane })}
+      </ui.Box>
+    </ui.Box>
+  )
+}
+
+// The offer alone, where no progress band carries it (a desktop pane): its
+// notice, the seconds left and its two buttons, last on the row. A click presses
 // one at any time, or Enter once ctrl+x tab and Tab have brought the focus to it.
 function retryRow(
   ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>,
@@ -855,10 +888,7 @@ function retryRow(
         <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${offer.notice}`}</ui.Text>
       </ui.Box>
       <ui.Box flexShrink={0}>
-        <ui.Text>
-          {barText(ui, offer.bar, COLOR.accent)}
-          <ui.Text dimColor>{` ${offer.remaining}s`}</ui.Text>
-        </ui.Text>
+        <ui.Text dimColor>{`${offer.remaining}s`}</ui.Text>
       </ui.Box>
       <ui.Box flexShrink={0} flexDirection="row" gap={1}>
         {actionButton(ui, surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept })}
@@ -1068,7 +1098,18 @@ export const register: Register = (on, options) => {
         </ui.Box>
       )
     }
-    if (retry && runDir) return retryRow($.ui.resolve(e), e.surface, retry, retryPresses($, runDir))
+    if (retry && runDir) {
+      // The offer joins the progress band: the failure and the seconds left
+      // become its event, and Retry and Skip stand where Cancel all would.
+      const press = retryPresses($, runDir)
+      const progress = state.view ? progressBand({ ...state.view, latest: `${retry.notice} \u00b7 ${retry.remaining}s` }, state.runStartedMs, state.nowMs, state.frame) : undefined
+      if (!progress) return retryRow($.ui.resolve(e), e.surface, retry, press)
+      const ui = $.ui.resolve(e)
+      return progressRow(ui, e.surface, progress, [
+        actionButton(ui, e.surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept }),
+        actionButton(ui, e.surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip }),
+      ], () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) })
+    }
     const failure = state.headsUpFailure
     if (failure) {
       const ui = $.ui.resolve(e)
@@ -1099,31 +1140,10 @@ export const register: Register = (on, options) => {
     if (shown.kind === 'note') return headsUpRow($.ui.resolve(e), shown.band, headsUpPresses($, state, shown.band.id), state.headsUpTurnOffArmed === shown.band.id)
     if (!view || !progress) return next(e)
     const ui = $.ui.resolve(e)
-    return (
-      <ui.Box key="progress" flexDirection="row" gap={1} marginTop={1}>
-        {/* Only the event gives way when narrow. */}
-        {bandLabel(ui)}
-        <ui.Box flexShrink={0}>
-          <ui.Text>
-            <ui.Text color={COLOR.accent}>{'\u25cf'}</ui.Text>
-            {' running '}
-            {barText(ui, progress.bar, COLOR.accent)}
-            {progress.clock ? <ui.Text dimColor>{` ${progress.clock}`}</ui.Text> : null}
-          </ui.Text>
-        </ui.Box>
-        <ui.Box flexGrow={1} flexShrink={1}>
-          <ui.Text color={COLOR.hint} wrap="truncate-end">{`\u00b7 ${progress.event}`}</ui.Text>
-        </ui.Box>
-        {seatsToCancel(view).length > 0 && (
-          <ui.Box flexShrink={0}>
-            {actionButton(ui, e.surface, { key: 'progress:cancel', label: 'Cancel all', onPress: () => cancelAll($, state) })}
-          </ui.Box>
-        )}
-        <ui.Box flexShrink={0}>
-          {actionButton(ui, e.surface, { key: 'progress:open', label: 'Open pane', onPress: () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) } })}
-        </ui.Box>
-      </ui.Box>
-    )
+    const cancel = seatsToCancel(view).length > 0
+      ? [actionButton(ui, e.surface, { key: 'progress:cancel', label: 'Cancel all', onPress: () => cancelAll($, state) })]
+      : []
+    return progressRow(ui, e.surface, progress, cancel, () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) })
   })
 
   on('ui.render', { component: 'Pane' }, ($, e, next) => {
