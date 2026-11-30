@@ -331,7 +331,7 @@ Override default models via environment variables:
 
 ```bash
 export GEMINI_MODEL="gemini-flash-latest"           # default (tracks Google's current Flash)
-export OPENAI_MODEL="gpt-6-astra"                   # default
+export OPENAI_MODEL="gpt-6.2-astra"                 # default
 export GROK_MODEL="grok-latest"                     # default (tracks xAI's current flagship)
 export PERPLEXITY_MODEL="low"                       # default (Agent API preset, reasoning + search)
 export KIMI_MODEL="kimi-k3"                         # default (reads images)
@@ -388,7 +388,7 @@ in the response header:
 
 | Provider | Default | Fallback |
 |---|---|---|
-| openai | `gpt-6-astra` | `gpt-6.1-sol` |
+| openai | `gpt-6.2-astra` | `gpt-6.2-sol` |
 | grok | `grok-latest` | `grok-4.7` |
 | gemini | `gemini-flash-latest` | `gemini-3.8-flash` |
 | perplexity | `low` | `fast` |
@@ -441,8 +441,8 @@ models ignore it.
 | Model Type | COUNCIL_MAX_TOKENS | Actual Limit |
 |------------|-------------------|--------------|
 | Standard (gpt-5.1) | 2048 (default) | 2048 |
-| Reasoning (gpt-6-astra) | 2048 (default) | 32768 |
-| Reasoning (gpt-6-astra) | 4096 | 32768 |
+| Reasoning (gpt-6.2-astra) | 2048 (default) | 32768 |
+| Reasoning (gpt-6.2-astra) | 4096 | 32768 |
 
 Control reasoning effort to balance speed vs thoroughness:
 
