@@ -628,3 +628,26 @@ SAMPLE_MD=$'<think>\nweighing the options here\n</think>\n\n# Verdict\n\nUse **s
     [ ! -e "$PANE_DIR/retry-offer" ]
     [ ! -e "$PANE_DIR/.retry-declined" ]
 }
+
+@test "display: pane_retry_await takes the retry on a run-out window only where the mod pane was drawn" {
+    source "$LIB"
+    export COUNCIL_MOD_PANE_DIR="$PANE_DIR"
+    local watch="$PANE_DIR/run.x"
+    mkdir -p "$watch"
+    # Nobody could read the countdown: a run-out window is no consent.
+    pane_retry_offer_write "$watch" 1 grok
+    run pane_retry_await "$watch" 1
+    [ "$status" -eq 1 ]
+    [ ! -e "$watch/retry-offer" ]
+    # Once the mod drew the pane, the same window takes the retry.
+    touch "$watch/shown"
+    pane_retry_offer_write "$watch" 1 grok
+    run pane_retry_await "$watch" 1
+    [ "$status" -eq 0 ]
+    # A press is consent whether or not the pane was drawn.
+    rm "$watch/shown"
+    pane_retry_offer_write "$watch" 1 grok
+    mv "$watch/retry-offer" "$watch/.retry"
+    run pane_retry_await "$watch" 1
+    [ "$status" -eq 0 ]
+}
