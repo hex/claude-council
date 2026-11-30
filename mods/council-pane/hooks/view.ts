@@ -29,7 +29,7 @@ export function unseenRun(entries: readonly DirEntry[], shown: ReadonlySet<strin
   return entries.find(entry => entry.kind === 'dir' && entry.name.startsWith('run.') && !shown.has(entry.name))?.name
 }
 
-// What a seat row's digit does now: end the seat, re-query it, or open or
+// What a seat row's button does now: end the seat, re-query it, or open or
 // close the text under it.
 type SeatAction = { press: 'cancel' | 'retry' | 'open' | 'fold'; seat: string }
 type SeatNote = '' | 'cached' | 'fell back'
@@ -39,7 +39,7 @@ export type Section =
   // One row per seat, its status and its fold header at once, with the name
   // padded to the column and the action's seat unpadded. A closed seat, or one
   // with nothing to show, is the row alone: no reason or body follows it.
-  | { kind: 'seat'; key: string; fold: string; digit: string; stateColor: string; vendor: string; name: string; model: string; note: SeatNote; bar: string; time: string; open: boolean; action?: SeatAction }
+  | { kind: 'seat'; key: string; fold: string; stateColor: string; vendor: string; name: string; model: string; note: SeatNote; bar: string; time: string; open: boolean; action?: SeatAction }
   | { kind: 'reason'; text: string }
   | { kind: 'body'; text: string }
   | { kind: 'synthesis'; key: string; fold: string; open: true; text: string }
@@ -259,8 +259,6 @@ export function paneSections(
       kind: 'seat',
       key,
       fold: seatFold,
-      // The keyboard's number row: 1 to 9, then 0 for the tenth seat.
-      digit: index < 10 ? String((index + 1) % 10) : '',
       stateColor: look.color,
       vendor: rgb(colors[name] ?? NEUTRAL_RGB),
       name: name.padEnd(names),

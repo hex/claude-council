@@ -18,6 +18,9 @@ export const COLOR = {
   // The rule after the band's label and beside a pane heading, as the
   // claude-bloodhounds band and pane draw theirs.
   rule: 'subtle',
+  // Claude Code's blue, for the bracketed buttons, as the claude-bloodhounds
+  // mod draws its own: a press is an action (Alex, 2026-11-30).
+  action: 'suggestion',
   // Letters on a filled label.
   onFill: 'white',
 } as const

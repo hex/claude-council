@@ -48,6 +48,24 @@ const BAND_MARK = '\u25c6'
 
 // A button's label as the claude-bloodhounds and workhorses mods write theirs.
 const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
+// A button in Claude Code's blue, as the claude-bloodhounds mod draws its own.
+// The terminal draws it plain, its brackets in the blue with the label;
+// another surface draws its own button. It has no hotkey, since a plain
+// Button draws its key before the label: a click presses it, or Enter once
+// ctrl+x tab and Tab have brought the focus to it (Alex, 2026-11-30).
+function actionButton(
+  ui: Pick<Elements['terminal'], 'Button' | 'Text'>,
+  surface: string,
+  { key, label, onPress }: { key: string; label: string; onPress: () => void },
+) {
+  if (surface !== 'terminal') return <ui.Button key={key} label={label} onPress={onPress} />
+  return (
+    <ui.Button key={key} label={label} plain onPress={onPress}>
+      <ui.Text color={COLOR.action}>{`[ ${label} ]`}</ui.Text>
+    </ui.Button>
+  )
+}
 // The heads-up runner forks and returns its pid; anything slower is a fault.
 const HEADS_UP_LAUNCH_MS = 10_000
 // A seat question reads the provider scripts and a config file or two.
@@ -811,10 +829,11 @@ function retryPresses($: EngineInterface, runDir: string) {
   }
 }
 
-// The offer's two buttons and its countdown. The keys work once the person has
-// given the site the keyboard (a click, ctrl+x tab); a click works at any time.
+// The offer's two buttons and its countdown. A click presses one at any time,
+// or Enter once ctrl+x tab and Tab have brought the focus to it.
 function retryRow(
   ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>,
+  surface: string,
   offer: RetrySection,
   press: { accept: () => void; skip: () => void },
 ) {
@@ -826,16 +845,15 @@ function retryRow(
         <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${offer.notice}`}</ui.Text>
       </ui.Box>
       <ui.Box flexShrink={0} flexDirection="row" gap={1}>
-        {/* No letters in the labels: r and s answer only once the band holds the focus. */}
-        <ui.Button key="retry:accept" hotkey="r" label="Retry" onPress={press.accept} />
-        <ui.Button key="retry:skip" hotkey="s" label="Skip" onPress={press.skip} />
+        {actionButton(ui, surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept })}
+        {actionButton(ui, surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip })}
         <ui.Text>
           <ui.Text color={COLOR.accent}>{offer.bar}</ui.Text>
           <ui.Text dimColor>{` ${offer.remaining}s`}</ui.Text>
         </ui.Text>
       </ui.Box>
       <ui.Box flexShrink={1}>
-        <ui.Text dimColor wrap="truncate-end">{'click, or ctrl+x tab then r / s'}</ui.Text>
+        <ui.Text dimColor wrap="truncate-end">{'click, or ctrl+x tab, Tab, Enter'}</ui.Text>
       </ui.Box>
     </ui.Box>
   )
@@ -1025,24 +1043,23 @@ export const register: Register = (on, options) => {
             </ui.Text>
           </ui.Box>
           <ui.Box flexShrink={0}>
-            <ui.Button key="finished:open" hotkey="o" label="Open pane" onPress={() => { void $.ui.open({ id: PANE_ID, title: 'Council' }) }} />
+            {actionButton(ui, e.surface, { key: 'finished:open', label: 'Open pane', onPress: () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) } })}
           </ui.Box>
           {/* Dismiss stands last, a column further off, so a press meant for Open pane does not hide the notice. */}
           <ui.Box flexShrink={0} marginLeft={1}>
-            <ui.Button
-              key="finished:dismiss"
-              hotkey="x"
-              label="Dismiss"
-              onPress={() => {
+            {actionButton(ui, e.surface, {
+              key: 'finished:dismiss',
+              label: 'Dismiss',
+              onPress: () => {
                 state.finished = undefined
                 $.ui.invalidate('ui.render')
-              }}
-            />
+              },
+            })}
           </ui.Box>
         </ui.Box>
       )
     }
-    if (retry && runDir) return retryRow($.ui.resolve(e), retry, retryPresses($, runDir))
+    if (retry && runDir) return retryRow($.ui.resolve(e), e.surface, retry, retryPresses($, runDir))
     const failure = state.headsUpFailure
     if (failure) {
       const ui = $.ui.resolve(e)
@@ -1052,15 +1069,14 @@ export const register: Register = (on, options) => {
           <ui.Box flexShrink={1}>
             <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${failure.text}`}</ui.Text>
           </ui.Box>
-          <ui.Button
-            key="heads-up-failure:dismiss"
-            hotkey="x"
-            label="Dismiss"
-            onPress={() => {
+          {actionButton(ui, e.surface, {
+            key: 'heads-up-failure:dismiss',
+            label: 'Dismiss',
+            onPress: () => {
               state.headsUpFailure = undefined
               $.ui.invalidate('ui.render')
-            }}
-          />
+            },
+          })}
         </ui.Box>
       )
     }
@@ -1091,11 +1107,11 @@ export const register: Register = (on, options) => {
         </ui.Box>
         {seatsToCancel(view).length > 0 && (
           <ui.Box flexShrink={0}>
-            <ui.Button key="progress:cancel" hotkey="c" label="Cancel all" onPress={() => cancelAll($, state)} />
+            {actionButton(ui, e.surface, { key: 'progress:cancel', label: 'Cancel all', onPress: () => cancelAll($, state) })}
           </ui.Box>
         )}
         <ui.Box flexShrink={0}>
-          <ui.Button key="progress:open" hotkey="o" label="Open pane" onPress={() => { void $.ui.open({ id: PANE_ID, title: 'Council' }) }} />
+          {actionButton(ui, e.surface, { key: 'progress:open', label: 'Open pane', onPress: () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) } })}
         </ui.Box>
       </ui.Box>
     )
@@ -1103,7 +1119,8 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane' }, ($, e, next) => {
     if (e.requestId !== PANE_ID || !state.view) return next(e)
-    const { Box, Button, Markdown, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Button, Markdown, Text } = ui
     const columns = e.props.bodyColumns
     // Answers are rewritten for this width before the pane's text budget is
     // counted, which only a render can do: it alone knows the width. The
@@ -1147,10 +1164,9 @@ export const register: Register = (on, options) => {
         <Box flexGrow={1} flexShrink={1}>
           {summary ? <Text bold wrap="truncate-end">{summary.text}</Text> : null}
         </Box>
-        {/* Not plain, so no letter is drawn: a and c still press them once the pane holds the focus. */}
         <Box flexShrink={0} flexDirection="row" gap={1}>
-          {fold && <Button key="controls:fold" hotkey="a" label={capitalized(fold.label)} onPress={() => foldAll(fold)} />}
-          {controls?.cancelAll && <Button key="controls:cancel" hotkey="c" label="Cancel all" onPress={() => cancelAll($, state)} />}
+          {fold && actionButton(ui, e.surface, { key: 'controls:fold', label: capitalized(fold.label), onPress: () => foldAll(fold) })}
+          {controls?.cancelAll && actionButton(ui, e.surface, { key: 'controls:cancel', label: 'Cancel all', onPress: () => cancelAll($, state) })}
         </Box>
       </Box>
     )
@@ -1226,14 +1242,11 @@ export const register: Register = (on, options) => {
               </Box>
               <Box flexShrink={0} width={ACTION_COLUMNS} paddingLeft={2}>
                 {action ? (
-                  // Not plain: a plain Button draws its hotkey beside the label, and
-                  // the row draws no number.
-                  <Button
-                    key={`${action.press}:${action.seat}`}
-                    label={capitalized(action.press)}
-                    {...(section.digit ? { hotkey: section.digit } : {})}
-                    onPress={() => (action.press === 'cancel' || action.press === 'retry' ? pressSeat($, state, action.press, action.seat) : toggleSection($, state, section.fold))}
-                  />
+                  actionButton(ui, e.surface, {
+                    key: `${action.press}:${action.seat}`,
+                    label: capitalized(action.press),
+                    onPress: () => (action.press === 'cancel' || action.press === 'retry' ? pressSeat($, state, action.press, action.seat) : toggleSection($, state, section.fold)),
+                  })
                 ) : null}
               </Box>
             </Box>
@@ -1275,7 +1288,7 @@ export const register: Register = (on, options) => {
     const runDir = state.runDir
     return (
       <Box flexDirection="column">
-        {e.surface !== 'terminal' && retry && runDir ? [retryRow($.ui.resolve(e), retry, retryPresses($, runDir))] : []}
+        {e.surface !== 'terminal' && retry && runDir ? [retryRow($.ui.resolve(e), e.surface, retry, retryPresses($, runDir))] : []}
         {top === null ? null : <Box key="top" flexDirection="column" marginBottom={drawn.length > 0 ? 1 : 0}>{top}</Box>}
         {drawn.map(draw)}
       </Box>
