@@ -28,10 +28,10 @@ test('paneSections leads with the controls, then gives one row per seat, its ans
   })
   expect(sections).toEqual([
     { kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:grok'] }, cancelAll: true },
-    { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', stateColor: 'success', vendor: 'rgb(59,130,246)', name: 'gemini', model: 'gemini-3-pro', note: '', bar: '━━━━━━━━━━━━━━', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
+    { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', stateColor: 'success', vendor: 'rgb(59,130,246)', name: 'gemini', model: 'gemini-3-pro', note: '', bar: '██████████████', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
     { kind: 'body', text: 'Use Postgres.' },
-    { kind: 'seat', key: 'jump:openai', fold: 'seat:jump:openai', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'openai', model: '', note: '', bar: '····━━━━······', time: '    ', open: false, action: { press: 'cancel', seat: 'openai' } },
-    { kind: 'seat', key: 'jump:grok', fold: 'seat:jump:grok', stateColor: 'error', vendor: 'rgb(239,68,68)', name: 'grok  ', model: '', note: '', bar: '━━············', time: '0.9s', open: true, action: { press: 'fold', seat: 'grok' } },
+    { kind: 'seat', key: 'jump:openai', fold: 'seat:jump:openai', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'openai', model: '', note: '', bar: '░░░░████░░░░░░', time: '    ', open: false, action: { press: 'cancel', seat: 'openai' } },
+    { kind: 'seat', key: 'jump:grok', fold: 'seat:jump:grok', stateColor: 'error', vendor: 'rgb(239,68,68)', name: 'grok  ', model: '', note: '', bar: '██░░░░░░░░░░░░', time: '0.9s', open: true, action: { press: 'fold', seat: 'grok' } },
     { kind: 'body', text: 'HTTP 429' },
   ])
 })
@@ -44,12 +44,12 @@ test('the bar and its colour carry the state, and only a cached or fell-back sea
   })
   const looks = sections.flatMap(section => (section.kind === 'seat' ? [[section.stateColor, section.note, section.bar]] : []))
   expect(looks).toEqual([
-    ['claude', '', '━·············'],
-    ['success', '', '━━━━━━━━━━━━━━'],
-    ['suggestion', 'cached', '━━━━━━━━━━━━━━'],
-    ['claude', 'fell back', '━━━━━━━━━━━━━━'],
-    ['error', '', '━━············'],
-    ['inactive', '', '··············'],
+    ['claude', '', '█░░░░░░░░░░░░░'],
+    ['success', '', '██████████████'],
+    ['suggestion', 'cached', '██████████████'],
+    ['claude', 'fell back', '██████████████'],
+    ['error', '', '██░░░░░░░░░░░░'],
+    ['inactive', '', '░░░░░░░░░░░░░░'],
   ])
 })
 
@@ -67,12 +67,12 @@ test('a live seat\'s bar sweeps on the pane\'s frame, each a step behind the sea
   }
   const bars = (frame: number) => paneSections(view, { frame }).flatMap(section => (section.kind === 'seat' ? [[section.stateColor, section.bar]] : []))
   expect(bars(6)).toEqual([
-    ['claude', '···━━━━·······'],
-    ['claude', '··········━━━━'],
-    ['claude', '━━━━··········'],
-    ['inactive', '··············'],
+    ['claude', '░░░████░░░░░░░'],
+    ['claude', '░░░░░░░░░░████'],
+    ['claude', '████░░░░░░░░░░'],
+    ['inactive', '░░░░░░░░░░░░░░'],
   ])
-  expect(bars(7).map(([, bar]) => bar)).toEqual(['····━━━━······', '···········━━━', '·━━━━·········', '··············'])
+  expect(bars(7).map(([, bar]) => bar)).toEqual(['░░░░████░░░░░░', '░░░░░░░░░░░███', '░████░░░░░░░░░', '░░░░░░░░░░░░░░'])
 })
 
 test('a run moves while a seat queries or waits on its retry, and stops once nothing is out', () => {
@@ -123,7 +123,7 @@ test('a retriable error keeps its text open under the row while its button retri
     responses: {}, errors: { kimi: 'HTTP 500' }, colors: {}, retriable: ['kimi'], isDone: false,
   })
   expect(sections.slice(2, 4)).toEqual([
-    { kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', stateColor: 'error', vendor: 'rgb(113,113,122)', name: 'kimi  ', model: '', note: '', bar: '━━············', time: '0.3s', open: true, action: { press: 'retry', seat: 'kimi' } },
+    { kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', stateColor: 'error', vendor: 'rgb(113,113,122)', name: 'kimi  ', model: '', note: '', bar: '██░░░░░░░░░░░░', time: '0.3s', open: true, action: { press: 'retry', seat: 'kimi' } },
     { kind: 'body', text: 'HTTP 500' },
   ])
 })
@@ -171,9 +171,9 @@ test('a cancelled seat draws a bare grey track, and a finished run leads with it
   expect(sections).toEqual([
     { kind: 'summary', text: '1 of 2 answered · 1 cancelled · 4.2s' },
     { kind: 'controls', cancelAll: false },
-    { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', stateColor: 'success', vendor: 'rgb(59,130,246)', name: 'gemini  ', model: '', note: '', bar: '━━━━━━━━━━━━━━', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
+    { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', stateColor: 'success', vendor: 'rgb(59,130,246)', name: 'gemini  ', model: '', note: '', bar: '██████████████', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
     { kind: 'body', text: 'a' },
-    { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', stateColor: 'inactive', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: 'grok-4.7', note: '', bar: '··············', time: '    ', open: false },
+    { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', stateColor: 'inactive', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: 'grok-4.7', note: '', bar: '░░░░░░░░░░░░░░', time: '    ', open: false },
   ])
 })
 
@@ -196,11 +196,11 @@ test('a closed section draws its row alone; an open one keeps its text', () => {
     { kind: 'summary', text: '2 of 3 answered · 1 error · 1 fell back · 4.2s' },
     { kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:grok-cli', 'seat:jump:kimi', 'synthesis:jump:synthesis'] }, cancelAll: false },
     { kind: 'synthesis', key: 'jump:synthesis', fold: 'synthesis:jump:synthesis', open: false },
-    { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', stateColor: 'success', vendor: 'rgb(113,113,122)', name: 'gemini  ', model: '', note: '', bar: '━━━━━━━━━━━━━━', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
+    { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', stateColor: 'success', vendor: 'rgb(113,113,122)', name: 'gemini  ', model: '', note: '', bar: '██████████████', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
     { kind: 'body', text: 'Use Postgres.' },
     // The fallback reason goes with the answer it explains, so a closed seat hides both.
-    { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: '', note: 'fell back', bar: '━━━━━━━━━━━━━━', time: '1.2s', open: false, action: { press: 'open', seat: 'grok-cli' } },
-    { kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', stateColor: 'error', vendor: 'rgb(113,113,122)', name: 'kimi    ', model: '', note: '', bar: '━━············', time: '0.9s', open: false, action: { press: 'open', seat: 'kimi' } },
+    { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: '', note: 'fell back', bar: '██████████████', time: '1.2s', open: false, action: { press: 'open', seat: 'grok-cli' } },
+    { kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', stateColor: 'error', vendor: 'rgb(113,113,122)', name: 'kimi    ', model: '', note: '', bar: '██░░░░░░░░░░░░', time: '0.9s', open: false, action: { press: 'open', seat: 'kimi' } },
   ])
 })
 
@@ -263,7 +263,7 @@ test('paneSections falls back to a neutral vendor colour and notes an empty run'
   expect(paneSections({ ...base, providers: [], isDone: false })).toEqual([{ kind: 'note', text: 'Waiting for the council...' }])
   expect(paneSections({ ...base, providers: [], isDone: true })).toEqual([{ kind: 'note', text: 'Council finished with no answers.' }])
   const [, , seat] = paneSections({ ...base, providers: [{ name: 'kimi', state: 'cached' }], responses: { kimi: 'x' }, isDone: true })
-  expect(seat).toEqual({ kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', stateColor: 'suggestion', vendor: 'rgb(113,113,122)', name: 'kimi', model: '', note: 'cached', bar: '━━━━━━━━━━━━━━', time: '', open: true, action: { press: 'fold', seat: 'kimi' } })
+  expect(seat).toEqual({ kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', stateColor: 'suggestion', vendor: 'rgb(113,113,122)', name: 'kimi', model: '', note: 'cached', bar: '██████████████', time: '', open: true, action: { press: 'fold', seat: 'kimi' } })
 })
 
 test('paneSections shows why a seat fell back, between its row and the answer its API gave', () => {
@@ -276,7 +276,7 @@ test('paneSections shows why a seat fell back, between its row and the answer it
   })
   expect(sections).toEqual([
     { kind: 'controls', cancelAll: false },
-    { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: 'grok-4.6 via grok API', note: 'fell back', bar: '━━━━━━━━━━━━━━', time: '1.2s', open: true, action: { press: 'fold', seat: 'grok-cli' } },
+    { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: 'grok-4.6 via grok API', note: 'fell back', bar: '██████████████', time: '1.2s', open: true, action: { press: 'fold', seat: 'grok-cli' } },
     { kind: 'reason', text: 'grok-cli fell back: Error from grok CLI: sandbox could not be applied' },
     { kind: 'body', text: 'Use Postgres.' },
   ])
@@ -304,7 +304,7 @@ test('a fallback seat whose answer has not landed yet shows nothing to open, not
   })
   expect(sections).toEqual([
     { kind: 'controls', cancelAll: false },
-    { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: '', note: 'fell back', bar: '━━━━━━━━━━━━━━', time: '', open: false },
+    { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: '', note: 'fell back', bar: '██████████████', time: '', open: false },
   ])
 })
 
@@ -495,9 +495,9 @@ const seatRows = (columns: number) =>
 test('a narrow pane cuts the model with an ellipsis and keeps the name, the note, the time and the button', () => {
   // 16 (edge and name) + 6 (time) + 12 (button) + 7 (bar) leave 19 cells; the fallen-back seat's note takes 12 of them.
   expect(seatRows(60)).toEqual([
-    { name: 'codex       ', model: 'gpt-5.5', note: '', bar: '━━━━━', time: '1.7s', press: undefined },
-    { name: 'openrouter-3', model: 'xiaomi/mimo-v2.6-p…', note: '', bar: '····━', time: '    ', press: 'cancel' },
-    { name: 'grok-cli    ', model: 'grok-4…', note: 'fell back', bar: '━━━━━', time: '0.9s', press: undefined },
+    { name: 'codex       ', model: 'gpt-5.5', note: '', bar: '█████', time: '1.7s', press: undefined },
+    { name: 'openrouter-3', model: 'xiaomi/mimo-v2.6-p…', note: '', bar: '░░░░█', time: '    ', press: 'cancel' },
+    { name: 'grok-cli    ', model: 'grok-4…', note: 'fell back', bar: '█████', time: '0.9s', press: undefined },
   ])
 })
 
@@ -511,9 +511,9 @@ test('seatRowFit keeps the bar only while it fits beside the widest note', () =>
 
 test('the narrowest pane that holds the bar beside a note draws that row with no model', () => {
   expect(seatRows(50)).toEqual([
-    { name: 'codex       ', model: 'gpt-5.5', note: '', bar: '━━━━━', time: '1.7s', press: undefined },
-    { name: 'openrouter-3', model: 'xiaomi/m…', note: '', bar: '····━', time: '    ', press: 'cancel' },
-    { name: 'grok-cli    ', model: '', note: 'fell back', bar: '━━━━━', time: '0.9s', press: undefined },
+    { name: 'codex       ', model: 'gpt-5.5', note: '', bar: '█████', time: '1.7s', press: undefined },
+    { name: 'openrouter-3', model: 'xiaomi/m…', note: '', bar: '░░░░█', time: '    ', press: 'cancel' },
+    { name: 'grok-cli    ', model: '', note: 'fell back', bar: '█████', time: '0.9s', press: undefined },
   ])
 })
 

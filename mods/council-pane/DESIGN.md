@@ -57,7 +57,7 @@ Each glyph has one meaning.
 | `▌` | A seat's vendor, in the vendor colour, at the start of its row |
 | `▾` `▸` | A fold, open and closed: the synthesis header |
 | ` ! ` ` ? ` | A heads-up note: `!` for this session's work, `?` for a concept to know; one ASCII letter on the `orange` fill, so every terminal draws it one cell wide |
-| `━` `·` | A bar over a `·` track, a line's height so it never stands taller than the text: a live seat's `━━━━` dash sweeps it left to right and enters again at the left; `━` fills a share (a settled seat full, the retry countdown by its time); a failed seat's `━━` stub sits at the left; a cancelled seat's track is bare |
+| `█` `▏`…`▉` `░` | A block bar over a `░` track in `rule`, as the workhorses band draws its own (Alex, 2026-11-30): a live seat's `████` block sweeps it left to right and enters again at the left; `█` and the eighth blocks fill a share (a settled seat full, the retry countdown by its time, rounded up so it empties only when no time is left); a failed seat's `██` stub sits at the left; a cancelled seat's track is bare |
 
 ## Components
 

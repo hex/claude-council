@@ -23,15 +23,15 @@ test('retrySection counts the window down from when the offer was first seen', (
     kind: 'retry',
     notice: '2 providers failed: cursor-cli, grok',
     remaining: 38,
-    bar: '━━━━━━━·',
+    bar: '██████▉░',
   })
   expect(retrySection(offer, 10_000, 99_000)).toEqual(expect.objectContaining({ remaining: 0 }))
 })
 
 test('the countdown bar empties as the window runs out', () => {
   const offer = { seconds: 40, providers: ['grok'] }
-  expect(retrySection(offer, 0, 0).bar).toBe('━━━━━━━━')
-  expect(retrySection(offer, 0, 20_000).bar).toBe('━━━━····')
-  expect(retrySection(offer, 0, 39_000).bar).toBe('━·······')
-  expect(retrySection(offer, 0, 40_000).bar).toBe('········')
+  expect(retrySection(offer, 0, 0).bar).toBe('████████')
+  expect(retrySection(offer, 0, 20_000).bar).toBe('████░░░░')
+  expect(retrySection(offer, 0, 39_000).bar).toBe('▎░░░░░░░')
+  expect(retrySection(offer, 0, 40_000).bar).toBe('░░░░░░░░')
 })

@@ -136,7 +136,7 @@ export function queryingSince(since: Record<string, number>, providers: Provider
 // A seat row's action column: two cells of gap, then the widest a
 // bracketed Button draws, the longest verb inside its brackets.
 export const ACTION_COLUMNS = 2 + '[ cancel ]'.length
-// The narrowest bar whose sweep still shows track on either side of its dash.
+// The narrowest bar whose sweep still shows track on either side of its block.
 const NARROW_BAR_CELLS = 5
 
 const BAR_GAP = 2

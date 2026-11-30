@@ -21,6 +21,7 @@ import { extractSynthesis } from './synthesis'
 import { fitTables } from './tables'
 import { ACTION_COLUMNS, isMoving, markdownBlocks, paneSections, queryingSince, seatFolds, seatsToCancel, unseenRun, type RunView, type Section } from './view'
 import { COLOR, FILL } from './theme'
+import { barParts } from './bar'
 import { parseCatalog } from './catalog'
 
 const PANE_ID = 'council'
@@ -48,6 +49,15 @@ const BAND_MARK = '\u25c6'
 
 // A button's label as the claude-bloodhounds and workhorses mods write theirs.
 const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
+// A bar in its colour on a grey track, as the workhorses band draws its own.
+function barText(ui: Pick<Elements['terminal'], 'Text'>, drawn: string, color: string) {
+  return (
+    <ui.Text>
+      {barParts(drawn).map((part, at) => <ui.Text key={`bar:${at}`} color={part.track ? COLOR.rule : color}>{part.text}</ui.Text>)}
+    </ui.Text>
+  )
+}
 
 // A button in Claude Code's blue, as the claude-bloodhounds mod draws its own.
 // The terminal draws it plain, its brackets in the blue with the label;
@@ -846,7 +856,7 @@ function retryRow(
       </ui.Box>
       <ui.Box flexShrink={0}>
         <ui.Text>
-          <ui.Text color={COLOR.accent}>{offer.bar}</ui.Text>
+          {barText(ui, offer.bar, COLOR.accent)}
           <ui.Text dimColor>{` ${offer.remaining}s`}</ui.Text>
         </ui.Text>
       </ui.Box>
@@ -1097,7 +1107,7 @@ export const register: Register = (on, options) => {
           <ui.Text>
             <ui.Text color={COLOR.accent}>{'\u25cf'}</ui.Text>
             {' running '}
-            <ui.Text color={COLOR.accent}>{progress.bar}</ui.Text>
+            {barText(ui, progress.bar, COLOR.accent)}
             {progress.clock ? <ui.Text dimColor>{` ${progress.clock}`}</ui.Text> : null}
           </ui.Text>
         </ui.Box>
@@ -1235,7 +1245,7 @@ export const register: Register = (on, options) => {
               </Box>
               <Box flexShrink={0}>
                 <Text>
-                  {section.bar === '' ? null : <Text {...ink.state}>{`  ${section.bar}`}</Text>}
+                  {section.bar === '' ? null : <Text>{'  '}{barText(ui, section.bar, section.stateColor)}</Text>}
                   <Text {...ink.dim}>{`  ${section.time}`}</Text>
                 </Text>
               </Box>
