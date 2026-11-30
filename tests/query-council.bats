@@ -393,8 +393,8 @@ EOF
 
 # Stand in for the pane watcher: wait for the retry offer, keep a copy of it,
 # then answer with $1 — "retry" accepts the way the watcher does (renaming the
-# offer to .retry), "close" removes the watch dir the way the watcher's exit
-# trap does. A run that ends without offering releases the wait too.
+# offer to .retry), "decline" drops the marker the mod's Skip writes, "close"
+# removes the watch dir the way the watcher's exit trap does. A run that ends without offering releases the wait too.
 play_pane() {
     local answer="$1"
     await_any_file "$PANE/retry-offer" "$PANE/run-over" || return 0
@@ -402,6 +402,7 @@ play_pane() {
     cp "$PANE/retry-offer" "$PANE/offer-seen"
     case "$answer" in
         retry) mv "$PANE/retry-offer" "$PANE/.retry" ;;
+        decline) touch "$PANE/.retry-declined" ;;
         close) rm -rf "$PANE" ;;
     esac
 }
@@ -446,16 +447,30 @@ setup_pane() {
     [[ "$stderr" != *"Errors:"* ]]
 }
 
-@test "retry: an unanswered offer expires and the run reports the error" {
+@test "retry: an unanswered offer retries when its window runs out" {
     setup_pane
     write_flaky_stub grok
     play_pane ignore &
     COUNCIL_RETRY_WAIT=1 run_council_with_pane --providers=grok "q"
     [ "$status" -eq 0 ]
-    assert_json_eq "$output" '.round1.grok.status' 'error'
-    [ "$(grep -c '^grok$' "$CALLS_LOG")" -eq 1 ]
+    assert_json_eq "$output" '.round1.grok.status' 'success'
+    assert_json_eq "$output" '.round1.grok.response' 'ANSWER-FROM-grok'
+    [ "$(grep -c '^grok$' "$CALLS_LOG")" -eq 2 ]
     [ -f "$PANE/offer-seen" ]
     [ ! -f "$PANE/retry-offer" ]
+    [[ "$stderr" != *"Errors:"* ]]
+}
+
+@test "retry: a declined offer lets the run finish without a retry" {
+    setup_pane
+    write_flaky_stub grok
+    play_pane decline &
+    COUNCIL_RETRY_WAIT=5 run_council_with_pane --providers=grok "q"
+    [ "$status" -eq 0 ]
+    assert_json_eq "$output" '.round1.grok.status' 'error'
+    [ "$(grep -c '^grok$' "$CALLS_LOG")" -eq 1 ]
+    [ ! -f "$PANE/retry-offer" ]
+    [ ! -f "$PANE/.retry-declined" ]
     [[ "$stderr" == *"Errors:"* ]]
 }
 
@@ -561,12 +576,13 @@ retry_from_pane() {
         await_nth_state grok error 1 || exit
         mkdir -p "$PANE/retry"; touch "$PANE/retry/grok"
     ) &
-    play_pane ignore &
-    COUNCIL_RETRY_WAIT=1 run_council_with_pane --providers=grok "q"
+    # The band's offer is declined, since one left unanswered retries the seat.
+    play_pane decline &
+    COUNCIL_RETRY_WAIT=5 run_council_with_pane --providers=grok "q"
     [ "$status" -eq 0 ]
     assert_json_eq "$output" '.round1.grok.status' 'error'
     [ "$(grep -c '^grok$' "$CALLS_LOG")" -eq 1 ]
-    [ "$(cat "$PANE/offer-seen")" = $'1\ngrok' ]
+    [ "$(cat "$PANE/offer-seen")" = $'5\ngrok' ]
     [ "$(pane_states grok)" = "querying,error" ]
     # The marker stays: nothing spent it, and it goes with the watch dir. The
     # run withdrew its offer of the row when the loop returned.

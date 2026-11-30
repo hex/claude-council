@@ -886,7 +886,7 @@ function retryRow(
         <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${offer.notice}`}</ui.Text>
       </ui.Box>
       <ui.Box flexShrink={0}>
-        <ui.Text dimColor>{`${offer.remaining}s`}</ui.Text>
+        <ui.Text dimColor>{`retry in ${offer.remaining}s`}</ui.Text>
       </ui.Box>
       <ui.Box flexShrink={0} flexDirection="row" gap={1}>
         {actionButton(ui, surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept })}
@@ -1097,10 +1097,10 @@ export const register: Register = (on, options) => {
       )
     }
     if (retry && runDir) {
-      // The offer joins the progress band: the failure and the seconds left
-      // become its event, and Retry and Skip stand where Cancel all would.
+      // The offer joins the progress band: the failure and the seconds until
+      // the run retries it on its own become its event, and Retry and Skip stand where Cancel all would.
       const press = retryPresses($, runDir)
-      const progress = state.view ? progressBand({ ...state.view, latest: `${retry.notice} \u00b7 ${retry.remaining}s` }, state.runStartedMs, state.nowMs) : undefined
+      const progress = state.view ? progressBand({ ...state.view, latest: `${retry.notice} \u00b7 retry in ${retry.remaining}s` }, state.runStartedMs, state.nowMs) : undefined
       if (!progress) return retryRow($.ui.resolve(e), e.surface, retry, press)
       const ui = $.ui.resolve(e)
       return progressRow(ui, e.surface, progress, [

@@ -1023,7 +1023,8 @@ collect_round1() {
 # Offer the pane one chance to re-query the providers that failed round 1.
 # The producer runs the retry rather than the pane: it holds the API keys, and
 # its JSON output is what the synthesis, transcript and cache are built from.
-# Waits up to COUNCIL_RETRY_WAIT seconds (0 disables) for the pane's answer.
+# Waits up to COUNCIL_RETRY_WAIT seconds (0 disables) for the pane's answer,
+# and retries when that window runs out unanswered.
 # Offered once per run — a second failure just shows its error.
 offer_retry() {
     local wait="${COUNCIL_RETRY_WAIT:-45}" pane="${COUNCIL_PANE_DIR:-}"
