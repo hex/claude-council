@@ -829,8 +829,8 @@ function retryPresses($: EngineInterface, runDir: string) {
   }
 }
 
-// The offer's two buttons and its countdown. A click presses one at any time,
-// or Enter once ctrl+x tab and Tab have brought the focus to it.
+// The offer's countdown and its two buttons, last on the row. A click presses
+// one at any time, or Enter once ctrl+x tab and Tab have brought the focus to it.
 function retryRow(
   ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>,
   surface: string,
@@ -839,21 +839,20 @@ function retryRow(
 ) {
   return (
     <ui.Box key="retry" flexDirection="row" gap={1} marginTop={1}>
-      {/* Only the notice and the how-to give way when narrow. */}
+      {/* Only the notice gives way when narrow; the buttons stand last, as on every band. */}
       {bandLabel(ui)}
       <ui.Box flexShrink={1}>
         <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${offer.notice}`}</ui.Text>
       </ui.Box>
-      <ui.Box flexShrink={0} flexDirection="row" gap={1}>
-        {actionButton(ui, surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept })}
-        {actionButton(ui, surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip })}
+      <ui.Box flexShrink={0}>
         <ui.Text>
           <ui.Text color={COLOR.accent}>{offer.bar}</ui.Text>
           <ui.Text dimColor>{` ${offer.remaining}s`}</ui.Text>
         </ui.Text>
       </ui.Box>
-      <ui.Box flexShrink={1}>
-        <ui.Text dimColor wrap="truncate-end">{'click, or ctrl+x tab, Tab, Enter'}</ui.Text>
+      <ui.Box flexShrink={0} flexDirection="row" gap={1}>
+        {actionButton(ui, surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept })}
+        {actionButton(ui, surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip })}
       </ui.Box>
     </ui.Box>
   )
