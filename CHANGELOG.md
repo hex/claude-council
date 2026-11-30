@@ -7,6 +7,7 @@ to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 ## Unreleased
 
 ### Changed
+- The council mod's bands and pane look like the claude-bloodhounds and workhorses mods beside them. Every band above the prompt opens with `◆ council` in Claude's orange and a grey `│`, at the prompt's left edge, with the run's state after it (`● running`, `✓ finished: 4 of 5 answered`, `✗ kimi failed`) and capitalized buttons (`[ Open pane ]`, `[ Dismiss ]`). A red `✗` marks a failure and the words after it stay plain. The pane opens on one line with a finished run's summary and the Fold or Expand and Cancel all buttons, and heads the seats and the synthesis with an orange title and a grey rule to its edge. The pane no longer draws the synthesis on an orange fill, the bands no longer draw a `COUNCIL` label, and the pane's buttons no longer sit on its last line. The heads-up note keeps its own shape.
 - The heads-up pause row is plain text behind a red `✗`. The whole line used to be bold red, which was heavy to read.
 
 ## 2026.11.2

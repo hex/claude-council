@@ -5,8 +5,9 @@ How the mod looks, and why. Every colour lives in `hooks/theme.ts`, and no other
 ## Principles
 
 - The council speaks inside Claude Code, so it borrows Claude's orange and the engine's own theme instead of bringing a palette of its own.
+- It looks like the other mods beside it. The claude-bloodhounds and workhorses mods set the shape: a band opens with its mark and name in the mod's colour and a grey `│`, at the prompt's left edge, and a pane heads its parts with a title in the mod's colour and a grey rule to its edge.
 - Colour carries meaning, and each meaning has one colour. Text or a glyph always says the same thing, so no state depends on colour alone.
-- Text a person reads meets 4.5:1 on a light and on a dark theme, with two exceptions: `info` is 4.4:1 on light, and the engine has no blue that does better; and the heads-up note's seat line, a seat row's model and the band's event use `hint` at 2.2:1 by choice, so they recede. Glyphs and lines meet 3:1.
+- Text a person reads meets 4.5:1 on a light and on a dark theme, with three exceptions: `info` is 4.4:1 on light, and the engine has no blue that does better; the heads-up note's seat line, a seat row's model and the band's event use `hint` at 2.2:1 by choice, so they recede; and the band's `◆ council` label and the pane's headings use `accent` at 3.2:1 on light, as the other mods draw theirs in their own colour. Glyphs and lines meet 3:1.
 - A screen fits the terminal. A pane taller than the terminal hands the keyboard back to the prompt, so text stays short. A text a person needs to read wraps and is shown whole.
 - A folded section costs one line. A blank line is spent only around an open body. An open seat's row is drawn as a folded one is, with no fill: its name is bold, its provider's `▌` edge says whose it is, and its button reads `fold`.
 
@@ -16,26 +17,28 @@ Most colours are engine theme keys. The engine resolves each one for the theme t
 
 | Token | Theme key | Light | Dark | Used for |
 |---|---|---|---|---|
-| `accent` | `claude` | 3.2 | 5.3 | Live: the `●` glyph, the `running` head, the sweeps; a seat that fell back. Never body text |
+| `accent` | `claude` | 3.2 | 5.3 | The band's `◆ council` label and the pane's headings; live: the `●` glyph, the sweeps; a seat that fell back. Never body text |
 | `success` | `success` | 5.3 | 6.8 | A complete provider, a finished run |
 | `danger` | `error` | 6.7 | 6.1 | Failed, errors |
 | `info` | `suggestion` | 4.4 | 8.9 | A cached provider |
 | `muted` | `inactive` | 5.7 | 5.9 | Secondary text that must stay readable; a seat the reader cancelled |
 | `hint` | `subtle` | 2.2 | 2.1 | The heads-up note's seat line, a seat row's model and the band's event: a deliberate exception to 4.5:1, chosen so they recede |
+| `rule` | `subtle` | 2.2 | 2.1 | The `│` after the band's label and the `─` rule beside a heading: lines, held to 3:1 by choice no more than the other mods' |
 
 Plain `dimColor` serves secondary text that is fine to fade: counts, times and hints.
 
 ### Fixed colours, and why
 
-- **Fills under white letters** (`FILL`): the SYNTHESIS header and the heads-up badge. A theme key would turn light on a dark theme and lose the white letters, so these stay fixed.
-  - `orange` `rgb(215,119,87)`, Claude's orange, the one fill: the SYNTHESIS header and the heads-up note's `!` or `?`. White on it is 3.1:1, a deliberate exception to 4.5:1 (Alex, 2026-10-23: the deeper brown is not used anywhere).
+- **Fills under white letters** (`FILL`): the heads-up badge. A theme key would turn light on a dark theme and lose the white letters, so these stay fixed.
+  - `orange` `rgb(215,119,87)`, Claude's orange, the one fill: the heads-up note's `!` or `?`. White on it is 3.1:1, a deliberate exception to 4.5:1 (Alex, 2026-10-23: the deeper brown is not used anywhere).
 - **Data colours** tell things apart without meaning anything, and a theme has too few hues for that.
   - Vendor colours come from the council's config and draw the `▌` edge at the start of each seat row. Their contrast is the vendor palette's, not checked here.
 
 ## Type
 
-- Bold uppercase is for two labels: the `COUNCIL` label at the head of a band and the `SYNTHESIS` header.
+- No uppercase labels. Bold in `accent` marks the council's own words: the `◆ council` label at the head of a band and the pane's headings (`Seats`, `Synthesis`).
 - Bold marks an identity: a provider's name in its own case (`openai`), the heads-up tag.
+- Button labels start with a capital (`[ Open pane ]`, `[ Cancel ]`), as the other mods write theirs.
 - Dim marks metadata: counts, labels, hints, times, model names.
 
 ## Glyphs
@@ -44,9 +47,12 @@ Each glyph has one meaning.
 
 | Glyph | Meaning |
 |---|---|
-| `●` | Live, in `accent`: the band's head |
-| `✓` | Done, in `success`: the finished band's head |
-| `✗` | Failed, in `danger`: the failed and retry bands' head |
+| `◆` | The council, in `accent`: the first cell of every band but the heads-up note |
+| `│` | The end of a band's label, in `rule` |
+| `─` | A heading's rule to the pane's edge, in `rule`; a hairline under an open seat's row, in `hint` |
+| `●` | Live, in `accent`: the live band's state |
+| `✓` | Done, in `success`: the finished band's state |
+| `✗` | Failed, in `danger`, the words after it plain: the failed, retry, heads-up failure and paused bands |
 | `▌` | A seat's vendor, in the vendor colour, at the start of its row |
 | `▾` `▸` | A fold, open and closed: the synthesis header |
 | ` ! ` ` ? ` | A heads-up note: `!` for this session's work, `?` for a concept to know; one ASCII letter on the `orange` fill, so every terminal draws it one cell wide |
@@ -54,11 +60,12 @@ Each glyph has one meaning.
 
 ## Components
 
-- **Band head**: the run's state as a glyph and a word in the state's colour (`● running`, `✓ done`, `✗ failed`, `✗ retry`), then `COUNCIL` in bold. Plain text on the terminal's own background, so it draws alike everywhere.
-- **Seat row**: one line per seat for the whole run: the `▌` edge, the seat's name in bold padded to the longest, the model in `hint`, lighter than the name (a cached or fallen-back seat adds `· cached` or `· fell back` in the state's colour), a 14-cell bar in the state's colour, which gives way first when narrow, down to 5 cells on every row, before the model is cut to end in `…`, and is not drawn at all, on any row, once the pane has no room for those 5 beside the widest note; the name, the time and the button are never cut, and the note gives way last, whole and never cut, with any model left on its row, on a row too narrow for it (a sweep while live, each row's out of step with the one above so they do not move in step; full once answered; a stub on an error; a bare track once cancelled), the time dim (running while live, final once settled), and at the right edge a fixed column with a bracketed button for what the row's key does now: `[ cancel ]`, `[ retry ]`, `[ open ]` or `[ fold ]`. Keys 1 to 9, then 0, press the rows in order; nothing on the row draws its number (Alex, 2026-10-23). No glyph or word names the state: the bar's shape and colour do. The row is the seat's fold header, and its answer or error text hangs under it when open; an open seat's row is drawn on its provider's colour at seven tenths (`headerFill`) with every part in white, the button label included. No seat appears twice.
-- **Footer**: the pane's last line, a blank line above it and pushed to the right edge, the keys that apply now and no others, as bracketed buttons that draw no letter: `a` fold (with two or more sections to fold and one open) or `a` expand (with every one closed), `c` cancel all while a seat can be cancelled, `✕ close` for the pane's own close mark.
-- **Pane order**: a live run lists its seats, each open answer under its row, then the synthesis, then the footer. A finished run leads with its summary line (`4 of 5 answered · 1 error · 14.2s`); with `collapse_when_done` on, the synthesis follows it open and the seats come folded below, and off, the live order follows the summary.
-- **Band**: the one line above the prompt while a council run is live: the `● running` head, an 8-cell sweep in `accent`, the clock dim, then `N of M done · <latest event>` in `hint`, `cancel all` while a seat is querying, `open pane`. The bands' buttons (cancel all, open pane, dismiss, retry, skip) draw no letter: their keys answer only once the band holds the focus (ctrl+x tab), so a letter on them read as broken (Alex, 2026-10-23). The finished notice, the retry offer and a heads-up note take the line before it. Every band is indented two columns, where Claude Code's own footer lines start.
+- **Band label**: `◆ council` in bold `accent`, then a `│` in `rule`, at column 0, as the claude-bloodhounds band opens `◉ bloodhounds │` and the workhorses band `↗ workhorses │`. The state follows it as a glyph in the state's colour and plain words (`● running`, `✓ finished: …`, `✗ kimi failed`). Plain text on the terminal's own background, so it draws alike everywhere.
+- **Seat row**: one line per seat for the whole run: the `▌` edge, the seat's name in bold padded to the longest, the model in `hint`, lighter than the name (a cached or fallen-back seat adds `· cached` or `· fell back` in the state's colour), a 14-cell bar in the state's colour, which gives way first when narrow, down to 5 cells on every row, before the model is cut to end in `…`, and is not drawn at all, on any row, once the pane has no room for those 5 beside the widest note; the name, the time and the button are never cut, and the note gives way last, whole and never cut, with any model left on its row, on a row too narrow for it (a sweep while live, each row's out of step with the one above so they do not move in step; full once answered; a stub on an error; a bare track once cancelled), the time dim (running while live, final once settled), and at the right edge a fixed column with a bracketed button for what the row's key does now: `[ Cancel ]`, `[ Retry ]`, `[ Open ]` or `[ Fold ]`. Keys 1 to 9, then 0, press the rows in order; nothing on the row draws its number (Alex, 2026-10-23). No glyph or word names the state: the bar's shape and colour do. The row is the seat's fold header, and its answer or error text hangs under it when open, below a hairline; an open seat's row is drawn as a folded one is, its button reading `[ Fold ]`. No seat appears twice.
+- **Controls**: the pane's first line, as the workhorses pane opens on its report's age and its buttons: a finished run's summary (`4 of 5 answered · 1 error · 14.2s`) at the left, and at the right edge the keys that apply now and no others, as bracketed buttons that draw no letter: `a` Fold (with two or more sections to fold and one open) or `a` Expand (with every one closed), `c` Cancel all while a seat can be cancelled. A blank line follows it; a live run with no key that applies draws no such line. The engine draws the pane's own close mark.
+- **Heading**: a title in bold `accent`, then a `─` rule in `rule` to the pane's edge, as the claude-bloodhounds pane heads its tables: `Seats` before the first seat row, `▾ Synthesis` or `▸ Synthesis` over the synthesis, which a press folds. A blank line stands above a heading unless the heading comes first. A desktop page draws the title alone, since a row of cells would wrap there.
+- **Pane order**: the controls, then for a live run its seats, each open answer under its row, then the synthesis. A finished run with `collapse_when_done` on shows the synthesis open and the seats folded below it, and with it off the live order.
+- **Band**: one line above the prompt, one band at a time. While a council run is live: the label, `● running`, an 8-cell sweep in `accent`, the clock dim, then `· N of M done · <latest event>` in `hint`, `[ Cancel all ]` while a seat is querying, `[ Open pane ]`. The bands' buttons (Cancel all, Open pane, Dismiss, Retry, Skip) draw no letter: their keys answer only once the band holds the focus (ctrl+x tab), so a letter on them read as broken (Alex, 2026-10-23). A Dismiss stands last, a column further off, so a press meant for the button before it does not hide the band. The finished notice, the retry offer and a heads-up note take the line before it. Every band starts at column 0, where the other mods' bands do (Alex, 2026-11-30); the heads-up note keeps its Claude Code shape, its ` ! ` badge in place of the label.
 
 ## Known limits
 
