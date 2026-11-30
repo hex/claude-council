@@ -14,7 +14,7 @@ test('unseenRun names the first run dir not shown before, ignoring other entries
   expect(unseenRun(entries, new Set(['run.aaa111', 'run.bbb222']))).toBeUndefined()
 })
 
-test('paneSections gives one row per seat, its answer or its error text under it, then the footer', () => {
+test('paneSections leads with the controls, then gives one row per seat, its answer or its error text under it', () => {
   const sections = paneSections({
     providers: [
       { name: 'gemini', state: 'complete', ms: 4210, model: 'gemini-3-pro' },
@@ -27,12 +27,12 @@ test('paneSections gives one row per seat, its answer or its error text under it
     isDone: false,
   })
   expect(sections).toEqual([
+    { kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:grok'] }, cancelAll: true },
     { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', digit: '1', stateColor: 'success', vendor: 'rgb(59,130,246)', name: 'gemini', model: 'gemini-3-pro', note: '', bar: '━━━━━━━━━━━━━━', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
     { kind: 'body', text: 'Use Postgres.' },
     { kind: 'seat', key: 'jump:openai', fold: 'seat:jump:openai', digit: '2', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'openai', model: '', note: '', bar: '····━━━━······', time: '    ', open: false, action: { press: 'cancel', seat: 'openai' } },
     { kind: 'seat', key: 'jump:grok', fold: 'seat:jump:grok', digit: '3', stateColor: 'error', vendor: 'rgb(239,68,68)', name: 'grok  ', model: '', note: '', bar: '━━············', time: '0.9s', open: true, action: { press: 'fold', seat: 'grok' } },
     { kind: 'body', text: 'HTTP 429' },
-    { kind: 'footer', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:grok'] }, cancelAll: true },
   ])
 })
 
@@ -111,8 +111,8 @@ test('a seat row\'s action is cancel while it queries, retry on an offered error
   expect(paneSections({ ...view, retries: ['grok-cli'], retriable: [] }).find(section => section.kind === 'seat' && section.name.trim() === 'grok-cli')).toMatchObject({ stateColor: 'error' })
   // A cancel marker for a seat past querying changes nothing.
   const stale = paneSections({ ...view, cancels: ['gemini'] })
-  expect(stale[0]).toMatchObject({ stateColor: 'claude', action: { press: 'cancel', seat: 'codex' } })
-  expect(stale[1]).toMatchObject({ stateColor: 'success' })
+  expect(stale[1]).toMatchObject({ stateColor: 'claude', action: { press: 'cancel', seat: 'codex' } })
+  expect(stale[2]).toMatchObject({ stateColor: 'success' })
   // A finished run cancels and retries nothing; what is left is its text.
   expect(action(paneSections({ ...view, isDone: true }))).toEqual(['none', 'fold', 'fold', 'fold', 'none'])
 })
@@ -122,7 +122,7 @@ test('a retriable error keeps its text open under the row while its digit retrie
     providers: [{ name: 'gemini', state: 'querying' }, { name: 'kimi', state: 'error', ms: 300 }],
     responses: {}, errors: { kimi: 'HTTP 500' }, colors: {}, retriable: ['kimi'], isDone: false,
   })
-  expect(sections.slice(1, 3)).toEqual([
+  expect(sections.slice(2, 4)).toEqual([
     { kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', digit: '2', stateColor: 'error', vendor: 'rgb(113,113,122)', name: 'kimi  ', model: '', note: '', bar: '━━············', time: '0.3s', open: true, action: { press: 'retry', seat: 'kimi' } },
     { kind: 'body', text: 'HTTP 500' },
   ])
@@ -181,10 +181,10 @@ test('a cancelled seat draws a bare grey track, and a finished run leads with it
   })
   expect(sections).toEqual([
     { kind: 'summary', text: '1 of 2 answered · 1 cancelled · 4.2s' },
+    { kind: 'controls', cancelAll: false },
     { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', digit: '1', stateColor: 'success', vendor: 'rgb(59,130,246)', name: 'gemini  ', model: '', note: '', bar: '━━━━━━━━━━━━━━', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
     { kind: 'body', text: 'a' },
     { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', digit: '2', stateColor: 'inactive', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: 'grok-4.7', note: '', bar: '··············', time: '    ', open: false },
-    { kind: 'footer', cancelAll: false },
   ])
 })
 
@@ -205,30 +205,30 @@ test('a closed section draws its row alone; an open one keeps its text', () => {
   const sections = paneSections(answered, { closed: new Set(['seat:jump:grok-cli', 'seat:jump:kimi', 'synthesis:jump:synthesis']) })
   expect(sections).toEqual([
     { kind: 'summary', text: '2 of 3 answered · 1 error · 1 fell back · 4.2s' },
+    { kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:grok-cli', 'seat:jump:kimi', 'synthesis:jump:synthesis'] }, cancelAll: false },
     { kind: 'synthesis', key: 'jump:synthesis', fold: 'synthesis:jump:synthesis', open: false },
     { kind: 'seat', key: 'jump:gemini', fold: 'seat:jump:gemini', digit: '1', stateColor: 'success', vendor: 'rgb(113,113,122)', name: 'gemini  ', model: '', note: '', bar: '━━━━━━━━━━━━━━', time: '4.2s', open: true, action: { press: 'fold', seat: 'gemini' } },
     { kind: 'body', text: 'Use Postgres.' },
     // The fallback reason goes with the answer it explains, so a closed seat hides both.
     { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', digit: '2', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: '', note: 'fell back', bar: '━━━━━━━━━━━━━━', time: '1.2s', open: false, action: { press: 'open', seat: 'grok-cli' } },
     { kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', digit: '3', stateColor: 'error', vendor: 'rgb(113,113,122)', name: 'kimi    ', model: '', note: '', bar: '━━············', time: '0.9s', open: false, action: { press: 'open', seat: 'kimi' } },
-    { kind: 'footer', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:grok-cli', 'seat:jump:kimi', 'synthesis:jump:synthesis'] }, cancelAll: false },
   ])
 })
 
-test('the footer offers only what applies now: fold or expand two or more sections, cancel all while a seat can be cancelled', () => {
+test('the controls offer only what applies now: fold or expand two or more sections, cancel all while a seat can be cancelled', () => {
   const view = {
     providers: [{ name: 'gemini', state: 'complete', ms: 4210 }, { name: 'kimi', state: 'error', ms: 300 }, { name: 'openai', state: 'querying' }],
     responses: { gemini: 'a' }, errors: { kimi: 'HTTP 500' }, colors: {}, isDone: false,
   }
-  const footer = (options: Parameters<typeof paneSections>[1], change = {}) => paneSections({ ...view, ...change }, options).at(-1)
-  expect(footer({})).toEqual({ kind: 'footer', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: true })
+  const controls = (options: Parameters<typeof paneSections>[1], change = {}) => paneSections({ ...view, ...change }, options)[0]
+  expect(controls({})).toEqual({ kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: true })
   // One section left open is enough to fold.
-  expect(footer({ closed: new Set(['seat:jump:gemini']) })).toEqual({ kind: 'footer', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: true })
-  expect(footer({ closed: new Set(['seat:jump:gemini', 'seat:jump:kimi']) })).toEqual({ kind: 'footer', fold: { label: 'expand', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: true })
+  expect(controls({ closed: new Set(['seat:jump:gemini']) })).toEqual({ kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: true })
+  expect(controls({ closed: new Set(['seat:jump:gemini', 'seat:jump:kimi']) })).toEqual({ kind: 'controls', fold: { label: 'expand', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: true })
   // Once every querying seat's cancel is pressed, c goes.
-  expect(footer({}, { cancels: ['openai'] })).toEqual({ kind: 'footer', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: false })
+  expect(controls({}, { cancels: ['openai'] })).toEqual({ kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: false })
   // With one section to fold there is no a.
-  expect(footer({}, { errors: {} })).toEqual({ kind: 'footer', cancelAll: true })
+  expect(controls({}, { errors: {} })).toEqual({ kind: 'controls', cancelAll: true })
 })
 
 test('the seat folds are what closes when the synthesis lands, the synthesis itself not', () => {
@@ -255,11 +255,11 @@ test('a finished run opens on its summary and the synthesis, the seats below; a 
   const kinds = (sections: ReturnType<typeof paneSections>) => sections.map(section => section.kind)
   // The pane closes the seat folds as the synthesis lands.
   const folded = new Set(['seat:jump:kimi', 'seat:jump:codex'])
-  expect(kinds(paneSections(view, { closed: folded }))).toEqual(['summary', 'synthesis', 'seat', 'seat', 'footer'])
-  expect(paneSections(view, { closed: folded })[1]).toEqual({ kind: 'synthesis', key: 'jump:synthesis', fold: 'synthesis:jump:synthesis', open: true, text: '**Consensus.** SQLite.' })
-  expect(kinds(paneSections({ ...view, isDone: false }))).toEqual(['seat', 'body', 'seat', 'body', 'synthesis', 'footer'])
+  expect(kinds(paneSections(view, { closed: folded }))).toEqual(['summary', 'controls', 'synthesis', 'seat', 'seat'])
+  expect(paneSections(view, { closed: folded })[2]).toEqual({ kind: 'synthesis', key: 'jump:synthesis', fold: 'synthesis:jump:synthesis', open: true, text: '**Consensus.** SQLite.' })
+  expect(kinds(paneSections({ ...view, isDone: false }))).toEqual(['controls', 'seat', 'body', 'seat', 'body', 'synthesis'])
   // Collapsing off keeps the live order under the summary.
-  expect(kinds(paneSections(view, { collapsesWhenDone: false }))).toEqual(['summary', 'seat', 'body', 'seat', 'body', 'synthesis', 'footer'])
+  expect(kinds(paneSections(view, { collapsesWhenDone: false }))).toEqual(['summary', 'controls', 'seat', 'body', 'seat', 'body', 'synthesis'])
 })
 
 test('a closed answer leaves its share of the text budget to the open ones', () => {
@@ -273,7 +273,7 @@ test('paneSections falls back to a neutral vendor colour and notes an empty run'
   const base = { responses: {}, errors: {}, colors: {} }
   expect(paneSections({ ...base, providers: [], isDone: false })).toEqual([{ kind: 'note', text: 'Waiting for the council...' }])
   expect(paneSections({ ...base, providers: [], isDone: true })).toEqual([{ kind: 'note', text: 'Council finished with no answers.' }])
-  const [, seat] = paneSections({ ...base, providers: [{ name: 'kimi', state: 'cached' }], responses: { kimi: 'x' }, isDone: true })
+  const [, , seat] = paneSections({ ...base, providers: [{ name: 'kimi', state: 'cached' }], responses: { kimi: 'x' }, isDone: true })
   expect(seat).toEqual({ kind: 'seat', key: 'jump:kimi', fold: 'seat:jump:kimi', digit: '1', stateColor: 'suggestion', vendor: 'rgb(113,113,122)', name: 'kimi', model: '', note: 'cached', bar: '━━━━━━━━━━━━━━', time: '', open: true, action: { press: 'fold', seat: 'kimi' } })
 })
 
@@ -286,24 +286,24 @@ test('paneSections shows why a seat fell back, between its row and the answer it
     isDone: false,
   })
   expect(sections).toEqual([
+    { kind: 'controls', cancelAll: false },
     { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', digit: '1', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: 'grok-4.6 via grok API', note: 'fell back', bar: '━━━━━━━━━━━━━━', time: '1.2s', open: true, action: { press: 'fold', seat: 'grok-cli' } },
     { kind: 'reason', text: 'grok-cli fell back: Error from grok CLI: sandbox could not be applied' },
     { kind: 'body', text: 'Use Postgres.' },
-    { kind: 'footer', cancelAll: false },
   ])
   // A plain answer with no error on disk gets no reason line.
   const plain = paneSections({
     providers: [{ name: 'codex', state: 'complete' }],
     responses: { codex: 'x' }, errors: {}, colors: {}, isDone: false,
   })
-  expect(plain.map(section => section.kind)).toEqual(['seat', 'body', 'footer'])
+  expect(plain.map(section => section.kind)).toEqual(['controls', 'seat', 'body'])
   // Nor does a seat that failed, was retried and then answered itself: the
   // first attempt's error file stays on disk, and it is not why anything fell back.
   const retried = paneSections({
     providers: [{ name: 'kimi', state: 'complete' }],
     responses: { kimi: 'x' }, errors: { kimi: 'HTTP 429' }, colors: {}, isDone: false,
   })
-  expect(retried.map(section => section.kind)).toEqual(['seat', 'body', 'footer'])
+  expect(retried.map(section => section.kind)).toEqual(['controls', 'seat', 'body'])
 })
 
 test('a fallback seat whose answer has not landed yet shows nothing to open, not an error', () => {
@@ -314,8 +314,8 @@ test('a fallback seat whose answer has not landed yet shows nothing to open, not
     responses: {}, errors: { 'grok-cli': 'sandbox could not be applied' }, colors: {}, isDone: false,
   })
   expect(sections).toEqual([
+    { kind: 'controls', cancelAll: false },
     { kind: 'seat', key: 'jump:grok-cli', fold: 'seat:jump:grok-cli', digit: '1', stateColor: 'claude', vendor: 'rgb(113,113,122)', name: 'grok-cli', model: '', note: 'fell back', bar: '━━━━━━━━━━━━━━', time: '', open: false },
-    { kind: 'footer', cancelAll: false },
   ])
 })
 
@@ -326,7 +326,7 @@ test('an error is carried at the length the pane draws, so a huge one does not s
     errors: { openai: 'Raw response: ' + '<html>'.repeat(15000) },
     colors: {}, isDone: false,
   })
-  const [, error, , answer] = sections as { kind: string; text: string }[]
+  const [, , error, , answer] = sections as { kind: string; text: string }[]
   expect(error!.text.length).toBe(2000)
   expect(error!.text.startsWith('Raw response: <html><html>')).toBe(true)
   expect(answer!.text).toBe('g'.repeat(20000))
@@ -374,14 +374,14 @@ test('a live seat counts up and a settled one keeps its final time, in the same 
     isDone: false,
     queryingSinceMs: { codex: 1_000 },
   }
-  const [codex, kimi] = paneSections(view, { nowMs: 13_450 })
+  const [, codex, kimi] = paneSections(view, { nowMs: 13_450 })
   expect(codex).toMatchObject({ kind: 'seat', time: '12.4s' })
   expect(kimi).toMatchObject({ kind: 'seat', time: ' 9.2s' })
   // A provider with no start recorded has a blank time.
-  const [first] = paneSections({ ...view, queryingSinceMs: {} }, { nowMs: 13_450 })
+  const [, first] = paneSections({ ...view, queryingSinceMs: {} }, { nowMs: 13_450 })
   expect(first).toMatchObject({ stateColor: 'claude', time: '    ' })
   // A clock reading older than the start (the first frame lands before the first tick) shows zero.
-  const [early] = paneSections(view, { nowMs: 0 })
+  const [, early] = paneSections(view, { nowMs: 0 })
   expect(early).toMatchObject({ time: '0.0s' })
 })
 

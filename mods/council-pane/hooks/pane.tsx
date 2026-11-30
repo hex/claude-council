@@ -43,8 +43,11 @@ const OPEN_MARK = '\u25be'
 const CLOSED_MARK = '\u25b8'
 // A seat row's first cell, in the vendor's colour: identity without a fill.
 const EDGE_MARK = '\u258c'
-// The bands above the prompt start where Claude Code's own footer lines do.
-const BAND_INDENT = 2
+// The council's mark at the head of every band, before its name.
+const BAND_MARK = '\u25c6'
+
+// A button's label as the claude-bloodhounds and workhorses mods write theirs.
+const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 // The heads-up runner forks and returns its pid; anything slower is a fault.
 const HEADS_UP_LAUNCH_MS = 10_000
 // A seat question reads the provider scripts and a config file or two.
@@ -715,7 +718,7 @@ function headsUpRow(
         <ui.Button key="heads-up:close" hotkey="0" label="Close" plain role="dismiss" onPress={press.dismiss} />,
       ]
   return (
-    <ui.Box key="heads-up" flexDirection="column" marginTop={1} paddingLeft={BAND_INDENT}>
+    <ui.Box key="heads-up" flexDirection="column" marginTop={1}>
       <ui.Box flexDirection="row">
         <ui.Box flexShrink={0}><ui.Text bold color={COLOR.onFill} backgroundColor={FILL.orange}>{` ${tagMark(band.tag)} `}</ui.Text><ui.Text>{' '}</ui.Text></ui.Box>
         <ui.Box flexGrow={1} flexShrink={1} flexDirection="column">
@@ -753,7 +756,8 @@ function headsUpRow(
 // A narrow pane cuts the seat's words, never the choice.
 function pausedRow(ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>, paused: Paused, dismiss: () => void) {
   return (
-    <ui.Box key="heads-up-paused" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
+    <ui.Box key="heads-up-paused" flexDirection="row" gap={1} marginTop={1}>
+      {bandLabel(ui)}
       <ui.Box flexShrink={1}>
         <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${pausedLine(paused)}`}</ui.Text>
       </ui.Box>
@@ -765,13 +769,14 @@ function pausedRow(ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>, pa
   )
 }
 
-// A band's head: the run's state as a glyph and a word in the state's colour,
-// then the COUNCIL label in bold. Plain text, so it draws alike in every terminal.
-function bandHead(ui: Pick<Elements['terminal'], 'Box' | 'Text'>, key: string, glyph: string, word: string, color: string) {
+// A band's first cells, as the claude-bloodhounds and workhorses bands open
+// theirs: the council's mark and name in Claude's orange, then a grey rule.
+// Plain text, so it draws alike in every terminal.
+function bandLabel(ui: Pick<Elements['terminal'], 'Box' | 'Text'>) {
   return (
-    <ui.Box key={key} flexDirection="row" flexShrink={0}>
-      <ui.Text color={color}>{`${glyph} ${word}`}</ui.Text>
-      <ui.Text bold>{'  COUNCIL'}</ui.Text>
+    <ui.Box key="label" flexDirection="row" flexShrink={0} gap={1}>
+      <ui.Text bold color={COLOR.accent}>{`${BAND_MARK} council`}</ui.Text>
+      <ui.Text color={COLOR.rule}>{'\u2502'}</ui.Text>
     </ui.Box>
   )
 }
@@ -814,22 +819,23 @@ function retryRow(
   press: { accept: () => void; skip: () => void },
 ) {
   return (
-    <ui.Box key="retry" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
+    <ui.Box key="retry" flexDirection="row" gap={1} marginTop={1}>
       {/* Only the notice and the how-to give way when narrow. */}
-      {bandHead(ui, 'head', '\u2717', 'retry', COLOR.danger)}
+      {bandLabel(ui)}
       <ui.Box flexShrink={1}>
-        <ui.Text bold color={COLOR.danger} wrap="truncate-end">{`  ${offer.notice}  `}</ui.Text>
+        <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${offer.notice}`}</ui.Text>
       </ui.Box>
-      <ui.Box flexShrink={0} flexDirection="row">
+      <ui.Box flexShrink={0} flexDirection="row" gap={1}>
         {/* No letters in the labels: r and s answer only once the band holds the focus. */}
-        <ui.Button key="retry:accept" hotkey="r" label="retry" onPress={press.accept} />
-        <ui.Text>{' '}</ui.Text>
-        <ui.Button key="retry:skip" hotkey="s" label="skip" onPress={press.skip} />
-        <ui.Text color={COLOR.accent}>{`  ${offer.bar}`}</ui.Text>
-        <ui.Text dimColor>{` ${offer.remaining}s`}</ui.Text>
+        <ui.Button key="retry:accept" hotkey="r" label="Retry" onPress={press.accept} />
+        <ui.Button key="retry:skip" hotkey="s" label="Skip" onPress={press.skip} />
+        <ui.Text>
+          <ui.Text color={COLOR.accent}>{offer.bar}</ui.Text>
+          <ui.Text dimColor>{` ${offer.remaining}s`}</ui.Text>
+        </ui.Text>
       </ui.Box>
       <ui.Box flexShrink={1}>
-        <ui.Text dimColor wrap="truncate-end">{'  click, or ctrl+x tab then r / s'}</ui.Text>
+        <ui.Text dimColor wrap="truncate-end">{'click, or ctrl+x tab then r / s'}</ui.Text>
       </ui.Box>
     </ui.Box>
   )
@@ -1009,23 +1015,30 @@ export const register: Register = (on, options) => {
     if (finished && !retry) {
       const ui = $.ui.resolve(e)
       return (
-        <ui.Box key="finished" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
-          {finished.isFailure ? bandHead(ui, 'head', '\u2717', 'failed', COLOR.danger) : bandHead(ui, 'head', '\u2713', 'done', COLOR.success)}
+        <ui.Box key="finished" flexDirection="row" gap={1} marginTop={1}>
+          {bandLabel(ui)}
           {/* Only the notice gives way when narrow, so the buttons stay on the line. */}
           <ui.Box flexShrink={1}>
-            <ui.Text bold wrap="truncate-end" {...(finished.isFailure ? { color: COLOR.danger } : {})}>{`  ${finished.text}  `}</ui.Text>
+            <ui.Text wrap="truncate-end">
+              {finished.isFailure ? <ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text> : <ui.Text color={COLOR.success}>{'\u2713'}</ui.Text>}
+              {` ${finished.text}`}
+            </ui.Text>
           </ui.Box>
-          <ui.Button key="finished:open" hotkey="o" label="open pane" onPress={() => { void $.ui.open({ id: PANE_ID, title: 'Council' }) }} />
-          <ui.Text>{' '}</ui.Text>
-          <ui.Button
-            key="finished:dismiss"
-            hotkey="x"
-            label="dismiss"
-            onPress={() => {
-              state.finished = undefined
-              $.ui.invalidate('ui.render')
-            }}
-          />
+          <ui.Box flexShrink={0}>
+            <ui.Button key="finished:open" hotkey="o" label="Open pane" onPress={() => { void $.ui.open({ id: PANE_ID, title: 'Council' }) }} />
+          </ui.Box>
+          {/* Dismiss stands last, a column further off, so a press meant for Open pane does not hide the notice. */}
+          <ui.Box flexShrink={0} marginLeft={1}>
+            <ui.Button
+              key="finished:dismiss"
+              hotkey="x"
+              label="Dismiss"
+              onPress={() => {
+                state.finished = undefined
+                $.ui.invalidate('ui.render')
+              }}
+            />
+          </ui.Box>
         </ui.Box>
       )
     }
@@ -1034,12 +1047,15 @@ export const register: Register = (on, options) => {
     if (failure) {
       const ui = $.ui.resolve(e)
       return (
-        <ui.Box key="heads-up-failure" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
-          <ui.Text bold color={COLOR.danger}>{`\u2717 ${failure.text}  `}</ui.Text>
+        <ui.Box key="heads-up-failure" flexDirection="row" gap={1} marginTop={1}>
+          {bandLabel(ui)}
+          <ui.Box flexShrink={1}>
+            <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${failure.text}`}</ui.Text>
+          </ui.Box>
           <ui.Button
             key="heads-up-failure:dismiss"
             hotkey="x"
-            label="dismiss"
+            label="Dismiss"
             onPress={() => {
               state.headsUpFailure = undefined
               $.ui.invalidate('ui.render')
@@ -1059,26 +1075,27 @@ export const register: Register = (on, options) => {
     if (!view || !progress) return next(e)
     const ui = $.ui.resolve(e)
     return (
-      <ui.Box key="progress" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
+      <ui.Box key="progress" flexDirection="row" gap={1} marginTop={1}>
         {/* Only the event gives way when narrow. */}
-        {bandHead(ui, 'head', '\u25cf', 'running', COLOR.accent)}
+        {bandLabel(ui)}
         <ui.Box flexShrink={0}>
           <ui.Text>
-            <ui.Text color={COLOR.accent}>{`  ${progress.bar}`}</ui.Text>
-            {progress.clock ? <ui.Text dimColor>{`  ${progress.clock}`}</ui.Text> : null}
+            <ui.Text color={COLOR.accent}>{'\u25cf'}</ui.Text>
+            {' running '}
+            <ui.Text color={COLOR.accent}>{progress.bar}</ui.Text>
+            {progress.clock ? <ui.Text dimColor>{` ${progress.clock}`}</ui.Text> : null}
           </ui.Text>
         </ui.Box>
         <ui.Box flexGrow={1} flexShrink={1}>
-          <ui.Text color={COLOR.hint} wrap="truncate-end">{`  ${progress.event}  `}</ui.Text>
+          <ui.Text color={COLOR.hint} wrap="truncate-end">{`\u00b7 ${progress.event}`}</ui.Text>
         </ui.Box>
         {seatsToCancel(view).length > 0 && (
           <ui.Box flexShrink={0}>
-            <ui.Button key="progress:cancel" hotkey="c" label="cancel all" onPress={() => cancelAll($, state)} />
-            <ui.Text>{'  '}</ui.Text>
+            <ui.Button key="progress:cancel" hotkey="c" label="Cancel all" onPress={() => cancelAll($, state)} />
           </ui.Box>
         )}
         <ui.Box flexShrink={0}>
-          <ui.Button key="progress:open" hotkey="o" label="open pane" onPress={() => { void $.ui.open({ id: PANE_ID, title: 'Council' }) }} />
+          <ui.Button key="progress:open" hotkey="o" label="Open pane" onPress={() => { void $.ui.open({ id: PANE_ID, title: 'Council' }) }} />
         </ui.Box>
       </ui.Box>
     )
@@ -1119,7 +1136,48 @@ export const register: Register = (on, options) => {
       state.closed = label === 'fold' ? new Set([...state.closed, ...folds]) : new Set()
       $.ui.invalidate('ui.render')
     }
-    const draw = (section: Section, index: number) => {
+    // The pane opens on one line: a finished run's summary, and at the right
+    // edge the controls that apply now, as the workhorses pane opens on its
+    // report's age and its buttons. The rest follows under ruled headings.
+    const summary = sections.find((section): section is Extract<Section, { kind: 'summary' }> => section.kind === 'summary')
+    const controls = sections.find((section): section is Extract<Section, { kind: 'controls' }> => section.kind === 'controls')
+    const fold = controls?.fold
+    const top = summary === undefined && fold === undefined && !controls?.cancelAll ? null : (
+      <Box key="controls" flexDirection="row" width={columns}>
+        <Box flexGrow={1} flexShrink={1}>
+          {summary ? <Text bold wrap="truncate-end">{summary.text}</Text> : null}
+        </Box>
+        {/* Not plain, so no letter is drawn: a and c still press them once the pane holds the focus. */}
+        <Box flexShrink={0} flexDirection="row" gap={1}>
+          {fold && <Button key="controls:fold" hotkey="a" label={capitalized(fold.label)} onPress={() => foldAll(fold)} />}
+          {controls?.cancelAll && <Button key="controls:cancel" hotkey="c" label="Cancel all" onPress={() => cancelAll($, state)} />}
+        </Box>
+      </Box>
+    )
+    // The seats' heading stands before the first seat row.
+    type Drawn = Exclude<Section, { kind: 'summary' | 'controls' }> | { kind: 'seats-heading' }
+    const rest = sections.filter((section): section is Exclude<Section, { kind: 'summary' | 'controls' }> => section.kind !== 'summary' && section.kind !== 'controls')
+    const firstSeat = rest.findIndex(section => section.kind === 'seat')
+    const drawn: Drawn[] = firstSeat === -1 ? rest : [...rest.slice(0, firstSeat), { kind: 'seats-heading' }, ...rest.slice(firstSeat)]
+    // A title in Claude's orange, then a grey rule to the pane's edge, as the
+    // claude-bloodhounds pane heads its tables. A page draws the title alone,
+    // since a row of cells would wrap there. The first thing drawn needs no
+    // blank line above it.
+    const heading = (key: string, title: string, isFirst: boolean, folded?: Extract<Section, { kind: 'synthesis' }>) => {
+      const titled = folded ? `${mark(folded.open)} ${title}` : title
+      const label = <Text bold color={COLOR.accent}>{titled}</Text>
+      return (
+        <Box key={key} flexDirection="row" gap={1} width={columns} marginTop={isFirst ? 0 : 1}>
+          <Box flexShrink={0}>{folded ? toggle(folded, label) : label}</Box>
+          {e.surface !== 'terminal' ? null : (
+            <Box flexShrink={1}>
+              <Text color={COLOR.rule} wrap="truncate-end">{'\u2500'.repeat(Math.max(0, columns - titled.length - 1))}</Text>
+            </Box>
+          )}
+        </Box>
+      )
+    }
+    const draw = (section: Drawn, index: number) => {
       const key = `section-${index}`
       switch (section.kind) {
         case 'note':
@@ -1137,7 +1195,7 @@ export const register: Register = (on, options) => {
           // A hairline sets an open seat's row apart from the answer under it.
           // A terminal draws one from cells; a page's own rule spans the pane
           // whatever its font, where a row of cells would wrap.
-          const answerFollows = sections[index + 1]?.kind === 'body' || sections[index + 1]?.kind === 'reason'
+          const answerFollows = drawn[index + 1]?.kind === 'body' || drawn[index + 1]?.kind === 'reason'
           return (
             <Box key={section.key} flexDirection="column" width={columns}>
             <Box flexDirection="row" width={columns}>
@@ -1172,7 +1230,7 @@ export const register: Register = (on, options) => {
                   // the row draws no number.
                   <Button
                     key={`${action.press}:${action.seat}`}
-                    label={action.press}
+                    label={capitalized(action.press)}
                     {...(section.digit ? { hotkey: section.digit } : {})}
                     onPress={() => (action.press === 'cancel' || action.press === 'retry' ? pressSeat($, state, action.press, action.seat) : toggleSection($, state, section.fold))}
                   />
@@ -1183,28 +1241,12 @@ export const register: Register = (on, options) => {
             </Box>
           )
         }
-        case 'summary':
-          return <Text key={key} bold>{section.text}</Text>
-        case 'footer': {
-          const { fold } = section
-          return (
-            // Not plain, so no letter is drawn: a and c still press them once the pane holds the focus.
-            <Box key={key} flexDirection="row" flexWrap="wrap" justifyContent="flex-end" width={columns} marginTop={1}>
-              {fold && <Button key="footer:fold" hotkey="a" label={fold.label} onPress={() => foldAll(fold)} />}
-              {fold && <Text>{'  '}</Text>}
-              {section.cancelAll && <Button key="footer:cancel" hotkey="c" label="cancel all" onPress={() => cancelAll($, state)} />}
-              {section.cancelAll && <Text>{'  '}</Text>}
-              {/* The pane's own close mark, which the engine draws and answers. */}
-              <Text dimColor>{'\u2715 close'}</Text>
-            </Box>
-          )
-        }
+        case 'seats-heading':
+          return heading(key, 'Seats', top === null && index === 0)
         case 'synthesis':
           return (
-            <Box key={section.key} flexDirection="column" marginTop={section.open ? 1 : 0}>
-              <Box flexDirection="row" paddingX={1} width={columns} backgroundColor={FILL.orange}>
-                {toggle(section, <Text bold color={COLOR.onFill} backgroundColor={FILL.orange}>{`${mark(section.open)} SYNTHESIS`}</Text>)}
-              </Box>
+            <Box key={section.key} flexDirection="column">
+              {heading(`${section.key}:heading`, 'Synthesis', top === null && index === 0, section)}
               {section.open && fit(key, section.text).map((block, part) => (
                 <Markdown key={`${key}-${part}`} text={block} />
               ))}
@@ -1213,9 +1255,9 @@ export const register: Register = (on, options) => {
         case 'body':
           // The text arrives fitted to the pane's width and within its budget.
           // The seat's hairline stands where a blank line would. A blank
-          // line follows when another section does; the footer brings its own.
+          // line follows when another seat row does; a heading brings its own.
           return (
-            <Box key={key} flexDirection="column" marginBottom={sections[index + 1] !== undefined && sections[index + 1]?.kind !== 'footer' ? 1 : 0}>
+            <Box key={key} flexDirection="column" marginBottom={drawn[index + 1]?.kind === 'seat' ? 1 : 0}>
               {fit(key, section.text).map((block, part) => (
                 <Markdown key={`${key}-${part}`} text={block} />
               ))}
@@ -1234,7 +1276,8 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         {e.surface !== 'terminal' && retry && runDir ? [retryRow($.ui.resolve(e), retry, retryPresses($, runDir))] : []}
-        {sections.map(draw)}
+        {top === null ? null : <Box key="top" flexDirection="column" marginBottom={drawn.length > 0 ? 1 : 0}>{top}</Box>}
+        {drawn.map(draw)}
       </Box>
     )
   })

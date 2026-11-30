@@ -9,7 +9,7 @@ type RunProgress = { providers: ProviderStatus[]; isDone: boolean }
 export function finishNotice({ providers }: RunProgress, jobId = ''): string {
   const errors = count(providers, 'error')
   const cancelled = count(providers, 'cancelled')
-  // The band draws the COUNCIL label ahead of this, so the text does not repeat the name.
+  // The band draws the council label ahead of this, so the text does not repeat the name.
   const subject = jobId ? `job ${jobId} finished` : 'finished'
   const answered = `${count(providers, ...ANSWERED_STATES)} of ${providers.length} answered`
   return `${subject}: ${answered}${errors > 0 ? `, ${errors} error` : ''}${cancelled > 0 ? `, ${cancelled} cancelled` : ''}`
