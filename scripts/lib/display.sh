@@ -145,10 +145,10 @@ pane_retry_offer_write() {
 }
 
 # Wait up to <seconds> for the pane's answer; a window that runs out unanswered
-# takes the retry. The watcher accepts by renaming retry-offer to .retry, so an
-# offer is either accepted or withdrawn, never both: withdrawing removes
-# retry-offer, and a rename that finds it gone fails on the pane's side — no
-# grace period to tune. Returns 0 when accepted (.retry consumed) or when the
+# takes the retry. The pane accepts by renaming retry-offer to .retry and the
+# mod declines by renaming it to .retry-declined, so an offer is answered or
+# withdrawn, never both: withdrawing removes retry-offer, and a rename that
+# finds it gone fails on the pane's side — no grace period to tune. Returns 0 when accepted (.retry consumed) or when the
 # window ran out, 1 when the reader declined (.retry-declined) or closed the
 # pane, which removes the watch dir.
 # The window is counted in 0.2s ticks, not against an integer-SECONDS deadline:

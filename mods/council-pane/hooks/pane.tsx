@@ -850,7 +850,7 @@ function toggleSection($: EngineInterface, state: PaneState, fold: string): void
 function retryPresses($: EngineInterface, runDir: string) {
   return {
     accept: () => { void $.process.run(['mv', '-f', `${runDir}/retry-offer`, `${runDir}/.retry`]) },
-    skip: () => { void $.fs.write(`${runDir}/.retry-declined`, '') },
+    skip: () => { void $.process.run(['mv', '-f', `${runDir}/retry-offer`, `${runDir}/.retry-declined`]) },
   }
 }
 
@@ -1295,11 +1295,11 @@ export const register: Register = (on, options) => {
           )
         }
         case 'seats-heading':
-          return heading(key, 'Seats', top === null && index === 0)
+          return heading(key, 'Seats', index === 0)
         case 'synthesis':
           return (
             <Box key={section.key} flexDirection="column">
-              {heading(`${section.key}:heading`, 'Synthesis', top === null && index === 0, section)}
+              {heading(`${section.key}:heading`, 'Synthesis', index === 0, section)}
               {section.open && fit(key, section.text).map((block, part) => (
                 <Markdown key={`${key}-${part}`} text={block} />
               ))}

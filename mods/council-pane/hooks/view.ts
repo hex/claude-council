@@ -44,8 +44,8 @@ export type Section =
   | { kind: 'body'; text: string }
   | { kind: 'synthesis'; key: string; fold: string; open: true; text: string }
   | { kind: 'synthesis'; key: string; fold: string; open: false }
-  // The pane's keys that apply now, on its first line, beside a finished run's summary.
-  // a folds or expands two or more sections, c cancels every seat still out.
+  // The pane's buttons that apply now, on its first line, beside a finished run's summary.
+  // Fold or Expand acts on two or more sections, Cancel all on every seat still out.
   | { kind: 'controls'; fold?: { label: 'fold' | 'expand'; folds: string[] }; cancelAll: boolean }
   // The empty run's one line.
   | { kind: 'note'; text: string }
@@ -103,7 +103,7 @@ export function seatsToRetry({ providers, retries = [], retriable = [], isDone }
   return providers.filter(({ name }) => retriable.includes(name) && !retries.includes(name)).map(({ name }) => name)
 }
 
-// What the band's cancel all presses: every seat a live run still has
+// What Cancel all presses, on the band and on the pane's first line: every seat a live run still has
 // querying whose cancel has not been pressed yet, in the log's order.
 export function seatsToCancel({ providers, cancels = [], isDone }: Pick<RunView, 'providers' | 'cancels' | 'isDone'>): string[] {
   if (isDone) return []
@@ -284,8 +284,8 @@ export function paneSections(
   ])
 }
 
-// With two or more sections to fold, a folds them while any is open, else
-// expands them all; c cancels every seat still out.
+// With two or more sections to fold, Fold closes them while any is open, else
+// Expand opens them all; Cancel all cancels every seat still out.
 function controls(folds: string[], closed: ReadonlySet<string>, cancelAll: boolean): Section {
   return {
     kind: 'controls',
@@ -303,7 +303,7 @@ export function seatFolds(sections: Section[]): string[] {
 
 // Claude Code refuses a Pane render carrying more than 100000 characters of
 // text and draws its own. The budget sits under that with room for what the
-// pane draws around the sections (the retry row, the action labels, the controls' keys).
+// pane draws around the sections (the retry row, the button labels, the headings' rules).
 const PANE_TEXT_BUDGET = 80000
 const CLIPPED = (more: number) => `\n\n_\u2026 ${more} more characters; the whole answer is in the result (/claude-council:result)_`
 

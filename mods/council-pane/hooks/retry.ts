@@ -1,5 +1,5 @@
 // ABOUTME: Reads the retry offer a council run leaves in its watch dir and shapes the pane's countdown for it
-// ABOUTME: The run waits on the offer; the pane accepts by renaming it to .retry or declines with .retry-declined
+// ABOUTME: The run waits on the offer; the pane accepts by renaming it to .retry or declines by renaming it to .retry-declined
 
 export type RetryOffer = { seconds: number; providers: string[] }
 
