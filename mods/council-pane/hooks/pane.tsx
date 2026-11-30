@@ -14,7 +14,7 @@ import { decideHost, HOST_LABELS, HOST_QUESTION, HOST_STORE_KEY, hostFrom, hostR
 import { abandonedNotice, FINISH_NOTICE_MS, finishNotice, jobOutcome, noticeIsLive, reopenReply, runPid, wakePrompt, type FinishNotice, progressBand } from './notices'
 import { paneOptions, type PaneOptions } from './options'
 import { storedValues, type StoredValue, type StoredVariable } from './stored-variables'
-import { parseRetryOffer, retrySection, type RetryOffer, type RetrySection } from './retry'
+import { parseRetryOffer, retryCountdown, retrySection, type RetryOffer, type RetrySection } from './retry'
 import { readText, readView, type Files } from './snapshot'
 import { askableSeats, type Askable, choiceRequest, confirmOutcome, confirmQuestion, councilArgs, councilResult, KEEP_LABEL, missingChoices, seatsFromList, SEND_LABEL, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA } from './tool'
 import { extractSynthesis } from './synthesis'
@@ -28,7 +28,7 @@ const PANE_ID = 'council'
 const REOPEN_COMMAND = 'council-pane'
 const RUN_TIMEOUT_MS = 600_000
 const POLL_MS = 500
-// Ten frames a second: the band's and the live seats' sweeps and clocks.
+// Ten frames a second: the live seats' sweeps and the clocks.
 const FRAME_MS = 100
 // The worker records its result seconds after .done; a worker killed outright
 // leaves its record at running, so the wait for it ends.
@@ -367,7 +367,7 @@ async function sayShown($: EngineInterface, state: PaneState, runDir: string): P
   state.saidShown = true
 }
 
-// Advances the band's and the live seats' sweeps and the clock the elapsed
+// Advances the live seats' sweeps and the clock the elapsed
 // times read, only while the run is moving; an idle pane costs no redraws.
 async function animate($: EngineInterface, state: PaneState): Promise<void> {
   const view = state.view
@@ -786,9 +786,7 @@ function pausedRow(ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>, pa
   return (
     <ui.Box key="heads-up-paused" flexDirection="row" gap={1} marginTop={1}>
       {bandLabel(ui)}
-      <ui.Box flexShrink={1}>
-        <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${pausedLine(paused)}`}</ui.Text>
-      </ui.Box>
+      {bandNotice(ui, true, pausedLine(paused))}
       <ui.Box flexShrink={0}>
         <ui.Text>{'   '}</ui.Text>
         <ui.Button key="heads-up-paused:dismiss" hotkey="0" label="Dismiss" plain role="dismiss" onPress={dismiss} />
@@ -807,6 +805,23 @@ function bandLabel(ui: Pick<Elements['terminal'], 'Box' | 'Text'>) {
       <ui.Text color={COLOR.rule}>{'\u2502'}</ui.Text>
     </ui.Box>
   )
+}
+
+// A band's notice behind its mark, a red cross for a failure and a green tick
+// otherwise; it is the part of the row that gives way when narrow.
+function bandNotice(ui: Pick<Elements['terminal'], 'Box' | 'Text'>, isFailure: boolean, text: string) {
+  return (
+    <ui.Box key="notice" flexShrink={1}>
+      <ui.Text wrap="truncate-end">
+        {isFailure ? <ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text> : <ui.Text color={COLOR.success}>{'\u2713'}</ui.Text>}
+        {` ${text}`}
+      </ui.Text>
+    </ui.Box>
+  )
+}
+
+function openPane($: EngineInterface): void {
+  void $.ui.open({ id: PANE_ID, title: 'Council' })
 }
 
 // A row's press is a marker query-council.sh polls for while it waits on its
@@ -835,8 +850,19 @@ function toggleSection($: EngineInterface, state: PaneState, fold: string): void
 function retryPresses($: EngineInterface, runDir: string) {
   return {
     accept: () => { void $.process.run(['mv', '-f', `${runDir}/retry-offer`, `${runDir}/.retry`]) },
-    skip: () => { void $.fs.write(`${runDir}/.retry-declined`, '') },
+    skip: () => { void $.process.run(['mv', '-f', `${runDir}/retry-offer`, `${runDir}/.retry-declined`]) },
   }
+}
+
+function retryButtons(
+  ui: Pick<Elements['terminal'], 'Button' | 'Text'>,
+  surface: string,
+  press: { accept: () => void; skip: () => void },
+) {
+  return [
+    actionButton(ui, surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept }),
+    actionButton(ui, surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip }),
+  ]
 }
 
 // The band while a run is live: the share of seats finished, the clock and the latest event,
@@ -882,15 +908,12 @@ function retryRow(
     <ui.Box key="retry" flexDirection="row" gap={1} marginTop={1}>
       {/* Only the notice gives way when narrow; the buttons stand last, as on every band. */}
       {bandLabel(ui)}
-      <ui.Box flexShrink={1}>
-        <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${offer.notice}`}</ui.Text>
-      </ui.Box>
+      {bandNotice(ui, true, offer.notice)}
       <ui.Box flexShrink={0}>
-        <ui.Text dimColor>{`retry in ${offer.remaining}s`}</ui.Text>
+        <ui.Text dimColor>{retryCountdown(offer)}</ui.Text>
       </ui.Box>
       <ui.Box flexShrink={0} flexDirection="row" gap={1}>
-        {actionButton(ui, surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept })}
-        {actionButton(ui, surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip })}
+        {retryButtons(ui, surface, press)}
       </ui.Box>
     </ui.Box>
   )
@@ -1073,14 +1096,9 @@ export const register: Register = (on, options) => {
         <ui.Box key="finished" flexDirection="row" gap={1} marginTop={1}>
           {bandLabel(ui)}
           {/* Only the notice gives way when narrow, so the buttons stay on the line. */}
-          <ui.Box flexShrink={1}>
-            <ui.Text wrap="truncate-end">
-              {finished.isFailure ? <ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text> : <ui.Text color={COLOR.success}>{'\u2713'}</ui.Text>}
-              {` ${finished.text}`}
-            </ui.Text>
-          </ui.Box>
+          {bandNotice(ui, finished.isFailure === true, finished.text)}
           <ui.Box flexShrink={0}>
-            {actionButton(ui, e.surface, { key: 'finished:open', label: 'Open pane', onPress: () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) } })}
+            {actionButton(ui, e.surface, { key: 'finished:open', label: 'Open pane', onPress: () => openPane($) })}
           </ui.Box>
           {/* Dismiss stands last, a column further off, so a press meant for Open pane does not hide the notice. */}
           <ui.Box flexShrink={0} marginLeft={1}>
@@ -1100,13 +1118,10 @@ export const register: Register = (on, options) => {
       // The offer joins the progress band: the failure and the seconds until
       // the run retries it on its own become its event, and Retry and Skip stand where Cancel all would.
       const press = retryPresses($, runDir)
-      const progress = state.view ? progressBand({ ...state.view, latest: `${retry.notice} \u00b7 retry in ${retry.remaining}s` }, state.runStartedMs, state.nowMs) : undefined
-      if (!progress) return retryRow($.ui.resolve(e), e.surface, retry, press)
+      const progress = state.view ? progressBand({ ...state.view, latest: `${retry.notice} \u00b7 ${retryCountdown(retry)}` }, state.runStartedMs, state.nowMs) : undefined
       const ui = $.ui.resolve(e)
-      return progressRow(ui, e.surface, progress, [
-        actionButton(ui, e.surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept }),
-        actionButton(ui, e.surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip }),
-      ], () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) })
+      if (!progress) return retryRow(ui, e.surface, retry, press)
+      return progressRow(ui, e.surface, progress, retryButtons(ui, e.surface, press), () => openPane($))
     }
     const failure = state.headsUpFailure
     if (failure) {
@@ -1114,9 +1129,7 @@ export const register: Register = (on, options) => {
       return (
         <ui.Box key="heads-up-failure" flexDirection="row" gap={1} marginTop={1}>
           {bandLabel(ui)}
-          <ui.Box flexShrink={1}>
-            <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${failure.text}`}</ui.Text>
-          </ui.Box>
+          {bandNotice(ui, true, failure.text)}
           {actionButton(ui, e.surface, {
             key: 'heads-up-failure:dismiss',
             label: 'Dismiss',
@@ -1141,7 +1154,7 @@ export const register: Register = (on, options) => {
     const cancel = seatsToCancel(view).length > 0
       ? [actionButton(ui, e.surface, { key: 'progress:cancel', label: 'Cancel all', onPress: () => cancelAll($, state) })]
       : []
-    return progressRow(ui, e.surface, progress, cancel, () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) })
+    return progressRow(ui, e.surface, progress, cancel, () => openPane($))
   })
 
   on('ui.render', { component: 'Pane' }, ($, e, next) => {
@@ -1282,11 +1295,11 @@ export const register: Register = (on, options) => {
           )
         }
         case 'seats-heading':
-          return heading(key, 'Seats', top === null && index === 0)
+          return heading(key, 'Seats', index === 0)
         case 'synthesis':
           return (
             <Box key={section.key} flexDirection="column">
-              {heading(`${section.key}:heading`, 'Synthesis', top === null && index === 0, section)}
+              {heading(`${section.key}:heading`, 'Synthesis', index === 0, section)}
               {section.open && fit(key, section.text).map((block, part) => (
                 <Markdown key={`${key}-${part}`} text={block} />
               ))}
@@ -1315,7 +1328,7 @@ export const register: Register = (on, options) => {
     const runDir = state.runDir
     return (
       <Box flexDirection="column">
-        {e.surface !== 'terminal' && retry && runDir ? [retryRow($.ui.resolve(e), e.surface, retry, retryPresses($, runDir))] : []}
+        {e.surface !== 'terminal' && retry && runDir ? [retryRow(ui, e.surface, retry, retryPresses($, runDir))] : []}
         {top === null ? null : <Box key="top" flexDirection="column" marginBottom={drawn.length > 0 ? 1 : 0}>{top}</Box>}
         {drawn.map(draw)}
       </Box>

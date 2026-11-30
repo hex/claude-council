@@ -88,7 +88,7 @@ Final response: {\"error\": {\"message\": \"upstream timeout\"}}"
         pane_status_event "$PANE" perplexity complete 4280 "$(get_model perplexity)"
         pane_response_write "$PANE" perplexity "$(response_md perplexity)"
         # Offer the retry the way query-council's offer_retry does: open for
-        # ten seconds, answered with a re-query when r was pressed.
+        # ten seconds, re-querying on r or when the window runs out unanswered.
         pane_retry_offer_write "$PANE" 10 openai
         if pane_retry_await "$PANE" 10; then
             pane_status_event "$PANE" openai querying "" "$(get_model openai)"

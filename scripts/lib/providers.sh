@@ -449,7 +449,7 @@ cli_model() {
 get_model() {
     case "$1" in
         gemini)     echo "${GEMINI_MODEL:-gemini-flash-latest}" ;;
-        openai)     echo "${OPENAI_MODEL:-gpt-6-astra}" ;;
+        openai)     echo "${OPENAI_MODEL:-gpt-6.2-astra}" ;;
         grok)       echo "${GROK_MODEL:-grok-latest}" ;;
         grok-cli)   cli_model grok-cli "${GROK_CLI_MODEL:-}" ;;
         perplexity) echo "${PERPLEXITY_MODEL:-low}" ;;

@@ -145,12 +145,13 @@ pane_retry_offer_write() {
 }
 
 # Wait up to <seconds> for the pane's answer; a window that runs out unanswered
-# takes the retry. The watcher accepts by renaming retry-offer to .retry, so an
-# offer is either accepted or withdrawn, never both: withdrawing removes
-# retry-offer, and a rename that finds it gone fails on the pane's side — no
-# grace period to tune. Returns 0 when accepted (.retry consumed) or when the
+# takes the retry. The pane accepts by renaming retry-offer to .retry and the
+# mod declines by renaming it to .retry-declined, so an offer is answered or
+# withdrawn, never both: withdrawing removes retry-offer, and a rename that
+# finds it gone fails on the pane's side — no grace period to tune. Returns 0 when accepted (.retry consumed) or when the
 # window ran out, 1 when the reader declined (.retry-declined) or closed the
-# pane, which removes the watch dir.
+# pane, which removes the watch dir. A window that runs out where nobody could
+# read the countdown (a mod pane never drawn) counts as declined.
 # The window is counted in 0.2s ticks, not against an integer-SECONDS deadline:
 # that deadline can expire within milliseconds of being set, and the window is
 # a promise to the reader. Args: pane_dir seconds
@@ -170,6 +171,9 @@ pane_retry_await() {
     rm -f "$pane_dir/retry-offer"
     local declined=0
     [[ -f "$pane_dir/.retry-declined" ]] && declined=1
+    if [[ ! -f "$pane_dir/.retry" ]] && ! display_pane_was_drawn "$pane_dir"; then
+        declined=1
+    fi
     rm -f "$pane_dir/.retry-declined" "$pane_dir/.retry"
     [[ $declined -eq 0 ]]
 }

@@ -282,7 +282,7 @@ so the run draws in this pane, and clears it when tmux owns the pane. It reads `
 ![Real SQLite-or-Postgres answers arrive in tmux beside a fake Kimi failure and the retry offer](assets/tmux-pane.svg)
 
 Without the mod, tmux opens a side pane that streams answers and each
-provider's status. It offers to retry failed seats. Esc closes it.
+provider's status. It offers to retry failed seats, and retries them itself when the countdown runs out. Esc closes it and skips the retry.
 `--no-pane` or `COUNCIL_NO_PANE=1` turns it off. Outside both pane modes,
 answers arrive in the chat. See [terminal integration](docs/REFERENCE.md#display--terminal-integration).
 

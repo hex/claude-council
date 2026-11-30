@@ -323,7 +323,8 @@ retry_offer_prompt() {
                 case "$key" in
                     r|R)
                         # A rename that finds the offer gone came after the
-                        # countdown ran out, and the producer retries anyway.
+                        # producer withdrew it: when its window ran out it
+                        # retries anyway, and after a decline it does not.
                         mv -f "$WATCH/retry-offer" "$WATCH/.retry" 2>/dev/null || true
                         break
                         ;;

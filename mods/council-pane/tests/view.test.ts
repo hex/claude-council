@@ -214,9 +214,9 @@ test('the controls offer only what applies now: fold or expand two or more secti
   // One section left open is enough to fold.
   expect(controls({ closed: new Set(['seat:jump:gemini']) })).toEqual({ kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: true })
   expect(controls({ closed: new Set(['seat:jump:gemini', 'seat:jump:kimi']) })).toEqual({ kind: 'controls', fold: { label: 'expand', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: true })
-  // Once every querying seat's cancel is pressed, c goes.
+  // Once every querying seat's cancel is pressed, Cancel all goes.
   expect(controls({}, { cancels: ['openai'] })).toEqual({ kind: 'controls', fold: { label: 'fold', folds: ['seat:jump:gemini', 'seat:jump:kimi'] }, cancelAll: false })
-  // With one section to fold there is no a.
+  // With one section to fold there is no Fold.
   expect(controls({}, { errors: {} })).toEqual({ kind: 'controls', cancelAll: true })
 })
 
