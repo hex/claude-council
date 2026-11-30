@@ -144,12 +144,13 @@ pane_retry_offer_write() {
     mv -f "$tmp" "$pane_dir/retry-offer" 2>/dev/null || return 1
 }
 
-# Wait up to <seconds> for the pane to accept the offer. The watcher accepts by
-# renaming retry-offer to .retry, so an offer is either accepted or withdrawn,
-# never both: withdrawing removes retry-offer, and a rename that finds it gone
-# fails on the pane's side — no grace period to tune. Returns 0 when accepted
-# (.retry consumed), 1 when the window passed or the reader closed the pane,
-# which removes the watch dir.
+# Wait up to <seconds> for the pane's answer; a window that runs out unanswered
+# takes the retry. The watcher accepts by renaming retry-offer to .retry, so an
+# offer is either accepted or withdrawn, never both: withdrawing removes
+# retry-offer, and a rename that finds it gone fails on the pane's side — no
+# grace period to tune. Returns 0 when accepted (.retry consumed) or when the
+# window ran out, 1 when the reader declined (.retry-declined) or closed the
+# pane, which removes the watch dir.
 # The window is counted in 0.2s ticks, not against an integer-SECONDS deadline:
 # that deadline can expire within milliseconds of being set, and the window is
 # a promise to the reader. Args: pane_dir seconds
@@ -164,9 +165,13 @@ pane_retry_await() {
         sleep 0.2
         ticks=$(( ticks - 1 ))
     done
-    rm -f "$pane_dir/retry-offer" "$pane_dir/.retry-declined"
-    [[ -f "$pane_dir/.retry" ]] || return 1
-    rm -f "$pane_dir/.retry"
+    [[ -d "$pane_dir" ]] || return 1
+    # Withdrawn first, so the decline read next is the last one that counts.
+    rm -f "$pane_dir/retry-offer"
+    local declined=0
+    [[ -f "$pane_dir/.retry-declined" ]] && declined=1
+    rm -f "$pane_dir/.retry-declined" "$pane_dir/.retry"
+    [[ $declined -eq 0 ]]
 }
 
 

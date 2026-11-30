@@ -21,6 +21,7 @@ import { extractSynthesis } from './synthesis'
 import { fitTables } from './tables'
 import { ACTION_COLUMNS, isMoving, markdownBlocks, paneSections, queryingSince, seatFolds, seatsToCancel, unseenRun, type RunView, type Section } from './view'
 import { COLOR, FILL } from './theme'
+import { barParts } from './bar'
 import { parseCatalog } from './catalog'
 
 const PANE_ID = 'council'
@@ -43,8 +44,38 @@ const OPEN_MARK = '\u25be'
 const CLOSED_MARK = '\u25b8'
 // A seat row's first cell, in the vendor's colour: identity without a fill.
 const EDGE_MARK = '\u258c'
-// The bands above the prompt start where Claude Code's own footer lines do.
-const BAND_INDENT = 2
+// The council's mark at the head of every band, before its name.
+const BAND_MARK = '\u25c6'
+
+// A button's label as the claude-bloodhounds and workhorses mods write theirs.
+const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
+// A bar in its colour on a grey track, as the workhorses band draws its own.
+function barText(ui: Pick<Elements['terminal'], 'Text'>, drawn: string, color: string) {
+  return (
+    <ui.Text>
+      {barParts(drawn).map((part, at) => <ui.Text key={`bar:${at}`} color={part.track ? COLOR.rule : color}>{part.text}</ui.Text>)}
+    </ui.Text>
+  )
+}
+
+// A button in Claude Code's blue, as the claude-bloodhounds mod draws its own.
+// The terminal draws it plain, its brackets in the blue with the label;
+// another surface draws its own button. It has no hotkey, since a plain
+// Button draws its key before the label: a click presses it, or Enter once
+// ctrl+x tab and Tab have brought the focus to it (Alex, 2026-11-30).
+function actionButton(
+  ui: Pick<Elements['terminal'], 'Button' | 'Text'>,
+  surface: string,
+  { key, label, onPress }: { key: string; label: string; onPress: () => void },
+) {
+  if (surface !== 'terminal') return <ui.Button key={key} label={label} onPress={onPress} />
+  return (
+    <ui.Button key={key} label={label} plain onPress={onPress}>
+      <ui.Text color={COLOR.action}>{`[ ${label} ]`}</ui.Text>
+    </ui.Button>
+  )
+}
 // The heads-up runner forks and returns its pid; anything slower is a fault.
 const HEADS_UP_LAUNCH_MS = 10_000
 // A seat question reads the provider scripts and a config file or two.
@@ -620,7 +651,7 @@ async function pollHeadsUp($: EngineInterface, state: PaneState, phase: Extract<
     state.headsUpReceipt = receiptLine(result)
     $.ui.invalidate('ui.render')
   }
-  // Told once, here: the pause stops every later check, and its red row reads
+  // Told once, here: the pause stops every later check, and its row reads
   // the session. A check launched before /heads-up on paused nothing, so it says nothing.
   if ((result.kind === 'quota' || result.kind === 'refused') && settled.paused !== null) {
     $.ui.log(checkLine(result))
@@ -715,7 +746,7 @@ function headsUpRow(
         <ui.Button key="heads-up:close" hotkey="0" label="Close" plain role="dismiss" onPress={press.dismiss} />,
       ]
   return (
-    <ui.Box key="heads-up" flexDirection="column" marginTop={1} paddingLeft={BAND_INDENT}>
+    <ui.Box key="heads-up" flexDirection="column" marginTop={1}>
       <ui.Box flexDirection="row">
         <ui.Box flexShrink={0}><ui.Text bold color={COLOR.onFill} backgroundColor={FILL.orange}>{` ${tagMark(band.tag)} `}</ui.Text><ui.Text>{' '}</ui.Text></ui.Box>
         <ui.Box flexGrow={1} flexShrink={1} flexDirection="column">
@@ -748,13 +779,15 @@ function headsUpRow(
   )
 }
 
-// The pause, red as a failed check is, on one row: a narrow pane cuts the
-// seat's words, never the choice, drawn plain as the note's are.
+// The pause on one row: only the mark is red, the words plain as the note's
+// sentence is, since a whole bold red line was heavy to read (Alex, 2026-11-12).
+// A narrow pane cuts the seat's words, never the choice.
 function pausedRow(ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>, paused: Paused, dismiss: () => void) {
   return (
-    <ui.Box key="heads-up-paused" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
+    <ui.Box key="heads-up-paused" flexDirection="row" gap={1} marginTop={1}>
+      {bandLabel(ui)}
       <ui.Box flexShrink={1}>
-        <ui.Text bold color={COLOR.danger} wrap="truncate-end">{`\u2717 ${pausedLine(paused)}`}</ui.Text>
+        <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${pausedLine(paused)}`}</ui.Text>
       </ui.Box>
       <ui.Box flexShrink={0}>
         <ui.Text>{'   '}</ui.Text>
@@ -764,13 +797,14 @@ function pausedRow(ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>, pa
   )
 }
 
-// A band's head: the run's state as a glyph and a word in the state's colour,
-// then the COUNCIL label in bold. Plain text, so it draws alike in every terminal.
-function bandHead(ui: Pick<Elements['terminal'], 'Box' | 'Text'>, key: string, glyph: string, word: string, color: string) {
+// A band's first cells, as the claude-bloodhounds and workhorses bands open
+// theirs: the council's mark and name in Claude's orange, then a grey rule.
+// Plain text, so it draws alike in every terminal.
+function bandLabel(ui: Pick<Elements['terminal'], 'Box' | 'Text'>) {
   return (
-    <ui.Box key={key} flexDirection="row" flexShrink={0}>
-      <ui.Text color={color}>{`${glyph} ${word}`}</ui.Text>
-      <ui.Text bold>{'  COUNCIL'}</ui.Text>
+    <ui.Box key="label" flexDirection="row" flexShrink={0} gap={1}>
+      <ui.Text bold color={COLOR.accent}>{`${BAND_MARK} council`}</ui.Text>
+      <ui.Text color={COLOR.rule}>{'\u2502'}</ui.Text>
     </ui.Box>
   )
 }
@@ -805,30 +839,58 @@ function retryPresses($: EngineInterface, runDir: string) {
   }
 }
 
-// The offer's two buttons and its countdown. The keys work once the person has
-// given the site the keyboard (a click, ctrl+x tab); a click works at any time.
+// The band while a run is live: the share of seats finished, the clock and the latest event,
+// then the buttons that apply now and Open pane, last on the row.
+function progressRow(
+  ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>,
+  surface: string,
+  progress: { bar: string; clock?: string; event: string },
+  buttons: RenderChildren[],
+  openPane: () => void,
+) {
+  return (
+    <ui.Box key="progress" flexDirection="row" gap={1} marginTop={1}>
+      {/* Only the event gives way when narrow. */}
+      {bandLabel(ui)}
+      <ui.Box flexShrink={0}>
+        <ui.Text>
+          {barText(ui, progress.bar, COLOR.accent)}
+          {progress.clock ? <ui.Text dimColor>{` ${progress.clock}`}</ui.Text> : null}
+        </ui.Text>
+      </ui.Box>
+      <ui.Box flexGrow={1} flexShrink={1}>
+        <ui.Text color={COLOR.hint} wrap="truncate-end">{`\u00b7 ${progress.event}`}</ui.Text>
+      </ui.Box>
+      <ui.Box flexShrink={0} flexDirection="row" gap={1}>
+        {buttons}
+        {actionButton(ui, surface, { key: 'progress:open', label: 'Open pane', onPress: openPane })}
+      </ui.Box>
+    </ui.Box>
+  )
+}
+
+// The offer alone, where no progress band carries it (a desktop pane): its
+// notice, the seconds left and its two buttons, last on the row. A click presses
+// one at any time, or Enter once ctrl+x tab and Tab have brought the focus to it.
 function retryRow(
   ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>,
+  surface: string,
   offer: RetrySection,
   press: { accept: () => void; skip: () => void },
 ) {
   return (
-    <ui.Box key="retry" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
-      {/* Only the notice and the how-to give way when narrow. */}
-      {bandHead(ui, 'head', '\u2717', 'retry', COLOR.danger)}
+    <ui.Box key="retry" flexDirection="row" gap={1} marginTop={1}>
+      {/* Only the notice gives way when narrow; the buttons stand last, as on every band. */}
+      {bandLabel(ui)}
       <ui.Box flexShrink={1}>
-        <ui.Text bold color={COLOR.danger} wrap="truncate-end">{`  ${offer.notice}  `}</ui.Text>
+        <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${offer.notice}`}</ui.Text>
       </ui.Box>
-      <ui.Box flexShrink={0} flexDirection="row">
-        {/* No letters in the labels: r and s answer only once the band holds the focus. */}
-        <ui.Button key="retry:accept" hotkey="r" label="retry" onPress={press.accept} />
-        <ui.Text>{' '}</ui.Text>
-        <ui.Button key="retry:skip" hotkey="s" label="skip" onPress={press.skip} />
-        <ui.Text color={COLOR.accent}>{`  ${offer.bar}`}</ui.Text>
-        <ui.Text dimColor>{` ${offer.remaining}s`}</ui.Text>
+      <ui.Box flexShrink={0}>
+        <ui.Text dimColor>{`retry in ${offer.remaining}s`}</ui.Text>
       </ui.Box>
-      <ui.Box flexShrink={1}>
-        <ui.Text dimColor wrap="truncate-end">{'  click, or ctrl+x tab then r / s'}</ui.Text>
+      <ui.Box flexShrink={0} flexDirection="row" gap={1}>
+        {actionButton(ui, surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept })}
+        {actionButton(ui, surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip })}
       </ui.Box>
     </ui.Box>
   )
@@ -1008,42 +1070,61 @@ export const register: Register = (on, options) => {
     if (finished && !retry) {
       const ui = $.ui.resolve(e)
       return (
-        <ui.Box key="finished" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
-          {finished.isFailure ? bandHead(ui, 'head', '\u2717', 'failed', COLOR.danger) : bandHead(ui, 'head', '\u2713', 'done', COLOR.success)}
+        <ui.Box key="finished" flexDirection="row" gap={1} marginTop={1}>
+          {bandLabel(ui)}
           {/* Only the notice gives way when narrow, so the buttons stay on the line. */}
           <ui.Box flexShrink={1}>
-            <ui.Text bold wrap="truncate-end" {...(finished.isFailure ? { color: COLOR.danger } : {})}>{`  ${finished.text}  `}</ui.Text>
+            <ui.Text wrap="truncate-end">
+              {finished.isFailure ? <ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text> : <ui.Text color={COLOR.success}>{'\u2713'}</ui.Text>}
+              {` ${finished.text}`}
+            </ui.Text>
           </ui.Box>
-          <ui.Button key="finished:open" hotkey="o" label="open pane" onPress={() => { void $.ui.open({ id: PANE_ID, title: 'Council' }) }} />
-          <ui.Text>{' '}</ui.Text>
-          <ui.Button
-            key="finished:dismiss"
-            hotkey="x"
-            label="dismiss"
-            onPress={() => {
-              state.finished = undefined
-              $.ui.invalidate('ui.render')
-            }}
-          />
+          <ui.Box flexShrink={0}>
+            {actionButton(ui, e.surface, { key: 'finished:open', label: 'Open pane', onPress: () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) } })}
+          </ui.Box>
+          {/* Dismiss stands last, a column further off, so a press meant for Open pane does not hide the notice. */}
+          <ui.Box flexShrink={0} marginLeft={1}>
+            {actionButton(ui, e.surface, {
+              key: 'finished:dismiss',
+              label: 'Dismiss',
+              onPress: () => {
+                state.finished = undefined
+                $.ui.invalidate('ui.render')
+              },
+            })}
+          </ui.Box>
         </ui.Box>
       )
     }
-    if (retry && runDir) return retryRow($.ui.resolve(e), retry, retryPresses($, runDir))
+    if (retry && runDir) {
+      // The offer joins the progress band: the failure and the seconds until
+      // the run retries it on its own become its event, and Retry and Skip stand where Cancel all would.
+      const press = retryPresses($, runDir)
+      const progress = state.view ? progressBand({ ...state.view, latest: `${retry.notice} \u00b7 retry in ${retry.remaining}s` }, state.runStartedMs, state.nowMs) : undefined
+      if (!progress) return retryRow($.ui.resolve(e), e.surface, retry, press)
+      const ui = $.ui.resolve(e)
+      return progressRow(ui, e.surface, progress, [
+        actionButton(ui, e.surface, { key: 'retry:accept', label: 'Retry', onPress: press.accept }),
+        actionButton(ui, e.surface, { key: 'retry:skip', label: 'Skip', onPress: press.skip }),
+      ], () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) })
+    }
     const failure = state.headsUpFailure
     if (failure) {
       const ui = $.ui.resolve(e)
       return (
-        <ui.Box key="heads-up-failure" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
-          <ui.Text bold color={COLOR.danger}>{`\u2717 ${failure.text}  `}</ui.Text>
-          <ui.Button
-            key="heads-up-failure:dismiss"
-            hotkey="x"
-            label="dismiss"
-            onPress={() => {
+        <ui.Box key="heads-up-failure" flexDirection="row" gap={1} marginTop={1}>
+          {bandLabel(ui)}
+          <ui.Box flexShrink={1}>
+            <ui.Text wrap="truncate-end"><ui.Text color={COLOR.danger}>{'\u2717'}</ui.Text>{` ${failure.text}`}</ui.Text>
+          </ui.Box>
+          {actionButton(ui, e.surface, {
+            key: 'heads-up-failure:dismiss',
+            label: 'Dismiss',
+            onPress: () => {
               state.headsUpFailure = undefined
               $.ui.invalidate('ui.render')
-            }}
-          />
+            },
+          })}
         </ui.Box>
       )
     }
@@ -1051,41 +1132,22 @@ export const register: Register = (on, options) => {
     // answer. Reading the session here subscribes the band to its changes.
     const session = await readSession($)
     const view = state.view
-    const progress = view ? progressBand(view, state.runStartedMs, state.nowMs, state.frame) : undefined
+    const progress = view ? progressBand(view, state.runStartedMs, state.nowMs) : undefined
     const shown = promptBand(session, progress !== undefined)
     if (shown.kind === 'paused') return pausedRow($.ui.resolve(e), shown.paused, () => dismissPause($, state))
     if (shown.kind === 'note') return headsUpRow($.ui.resolve(e), shown.band, headsUpPresses($, state, shown.band.id), state.headsUpTurnOffArmed === shown.band.id)
     if (!view || !progress) return next(e)
     const ui = $.ui.resolve(e)
-    return (
-      <ui.Box key="progress" flexDirection="row" marginTop={1} paddingLeft={BAND_INDENT}>
-        {/* Only the event gives way when narrow. */}
-        {bandHead(ui, 'head', '\u25cf', 'running', COLOR.accent)}
-        <ui.Box flexShrink={0}>
-          <ui.Text>
-            <ui.Text color={COLOR.accent}>{`  ${progress.bar}`}</ui.Text>
-            {progress.clock ? <ui.Text dimColor>{`  ${progress.clock}`}</ui.Text> : null}
-          </ui.Text>
-        </ui.Box>
-        <ui.Box flexGrow={1} flexShrink={1}>
-          <ui.Text color={COLOR.hint} wrap="truncate-end">{`  ${progress.event}  `}</ui.Text>
-        </ui.Box>
-        {seatsToCancel(view).length > 0 && (
-          <ui.Box flexShrink={0}>
-            <ui.Button key="progress:cancel" hotkey="c" label="cancel all" onPress={() => cancelAll($, state)} />
-            <ui.Text>{'  '}</ui.Text>
-          </ui.Box>
-        )}
-        <ui.Box flexShrink={0}>
-          <ui.Button key="progress:open" hotkey="o" label="open pane" onPress={() => { void $.ui.open({ id: PANE_ID, title: 'Council' }) }} />
-        </ui.Box>
-      </ui.Box>
-    )
+    const cancel = seatsToCancel(view).length > 0
+      ? [actionButton(ui, e.surface, { key: 'progress:cancel', label: 'Cancel all', onPress: () => cancelAll($, state) })]
+      : []
+    return progressRow(ui, e.surface, progress, cancel, () => { void $.ui.open({ id: PANE_ID, title: 'Council' }) })
   })
 
   on('ui.render', { component: 'Pane' }, ($, e, next) => {
     if (e.requestId !== PANE_ID || !state.view) return next(e)
-    const { Box, Button, Markdown, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Button, Markdown, Text } = ui
     const columns = e.props.bodyColumns
     // Answers are rewritten for this width before the pane's text budget is
     // counted, which only a render can do: it alone knows the width. The
@@ -1118,7 +1180,47 @@ export const register: Register = (on, options) => {
       state.closed = label === 'fold' ? new Set([...state.closed, ...folds]) : new Set()
       $.ui.invalidate('ui.render')
     }
-    const draw = (section: Section, index: number) => {
+    // The pane opens on one line: a finished run's summary, and at the right
+    // edge the controls that apply now, as the workhorses pane opens on its
+    // report's age and its buttons. The rest follows under ruled headings.
+    const summary = sections.find((section): section is Extract<Section, { kind: 'summary' }> => section.kind === 'summary')
+    const controls = sections.find((section): section is Extract<Section, { kind: 'controls' }> => section.kind === 'controls')
+    const fold = controls?.fold
+    const top = summary === undefined && fold === undefined && !controls?.cancelAll ? null : (
+      <Box key="controls" flexDirection="row" width={columns}>
+        <Box flexGrow={1} flexShrink={1}>
+          {summary ? <Text bold wrap="truncate-end">{summary.text}</Text> : null}
+        </Box>
+        <Box flexShrink={0} flexDirection="row" gap={1}>
+          {fold && actionButton(ui, e.surface, { key: 'controls:fold', label: capitalized(fold.label), onPress: () => foldAll(fold) })}
+          {controls?.cancelAll && actionButton(ui, e.surface, { key: 'controls:cancel', label: 'Cancel all', onPress: () => cancelAll($, state) })}
+        </Box>
+      </Box>
+    )
+    // The seats' heading stands before the first seat row.
+    type Drawn = Exclude<Section, { kind: 'summary' | 'controls' }> | { kind: 'seats-heading' }
+    const rest = sections.filter((section): section is Exclude<Section, { kind: 'summary' | 'controls' }> => section.kind !== 'summary' && section.kind !== 'controls')
+    const firstSeat = rest.findIndex(section => section.kind === 'seat')
+    const drawn: Drawn[] = firstSeat === -1 ? rest : [...rest.slice(0, firstSeat), { kind: 'seats-heading' }, ...rest.slice(firstSeat)]
+    // A title in Claude's orange, then a grey rule to the pane's edge, as the
+    // claude-bloodhounds pane heads its tables. A page draws the title alone,
+    // since a row of cells would wrap there. The first thing drawn needs no
+    // blank line above it.
+    const heading = (key: string, title: string, isFirst: boolean, folded?: Extract<Section, { kind: 'synthesis' }>) => {
+      const titled = folded ? `${mark(folded.open)} ${title}` : title
+      const label = <Text bold color={COLOR.accent}>{titled}</Text>
+      return (
+        <Box key={key} flexDirection="row" gap={1} width={columns} marginTop={isFirst ? 0 : 1}>
+          <Box flexShrink={0}>{folded ? toggle(folded, label) : label}</Box>
+          {e.surface !== 'terminal' ? null : (
+            <Box flexShrink={1}>
+              <Text color={COLOR.rule} wrap="truncate-end">{'\u2500'.repeat(Math.max(0, columns - titled.length - 1))}</Text>
+            </Box>
+          )}
+        </Box>
+      )
+    }
+    const draw = (section: Drawn, index: number) => {
       const key = `section-${index}`
       switch (section.kind) {
         case 'note':
@@ -1136,7 +1238,7 @@ export const register: Register = (on, options) => {
           // A hairline sets an open seat's row apart from the answer under it.
           // A terminal draws one from cells; a page's own rule spans the pane
           // whatever its font, where a row of cells would wrap.
-          const answerFollows = sections[index + 1]?.kind === 'body' || sections[index + 1]?.kind === 'reason'
+          const answerFollows = drawn[index + 1]?.kind === 'body' || drawn[index + 1]?.kind === 'reason'
           return (
             <Box key={section.key} flexDirection="column" width={columns}>
             <Box flexDirection="row" width={columns}>
@@ -1161,20 +1263,17 @@ export const register: Register = (on, options) => {
               </Box>
               <Box flexShrink={0}>
                 <Text>
-                  {section.bar === '' ? null : <Text {...ink.state}>{`  ${section.bar}`}</Text>}
+                  {section.bar === '' ? null : <Text>{'  '}{barText(ui, section.bar, section.stateColor)}</Text>}
                   <Text {...ink.dim}>{`  ${section.time}`}</Text>
                 </Text>
               </Box>
               <Box flexShrink={0} width={ACTION_COLUMNS} paddingLeft={2}>
                 {action ? (
-                  // Not plain: a plain Button draws its hotkey beside the label, and
-                  // the row draws no number.
-                  <Button
-                    key={`${action.press}:${action.seat}`}
-                    label={action.press}
-                    {...(section.digit ? { hotkey: section.digit } : {})}
-                    onPress={() => (action.press === 'cancel' || action.press === 'retry' ? pressSeat($, state, action.press, action.seat) : toggleSection($, state, section.fold))}
-                  />
+                  actionButton(ui, e.surface, {
+                    key: `${action.press}:${action.seat}`,
+                    label: capitalized(action.press),
+                    onPress: () => (action.press === 'cancel' || action.press === 'retry' ? pressSeat($, state, action.press, action.seat) : toggleSection($, state, section.fold)),
+                  })
                 ) : null}
               </Box>
             </Box>
@@ -1182,28 +1281,12 @@ export const register: Register = (on, options) => {
             </Box>
           )
         }
-        case 'summary':
-          return <Text key={key} bold>{section.text}</Text>
-        case 'footer': {
-          const { fold } = section
-          return (
-            // Not plain, so no letter is drawn: a and c still press them once the pane holds the focus.
-            <Box key={key} flexDirection="row" flexWrap="wrap" justifyContent="flex-end" width={columns} marginTop={1}>
-              {fold && <Button key="footer:fold" hotkey="a" label={fold.label} onPress={() => foldAll(fold)} />}
-              {fold && <Text>{'  '}</Text>}
-              {section.cancelAll && <Button key="footer:cancel" hotkey="c" label="cancel all" onPress={() => cancelAll($, state)} />}
-              {section.cancelAll && <Text>{'  '}</Text>}
-              {/* The pane's own close mark, which the engine draws and answers. */}
-              <Text dimColor>{'\u2715 close'}</Text>
-            </Box>
-          )
-        }
+        case 'seats-heading':
+          return heading(key, 'Seats', top === null && index === 0)
         case 'synthesis':
           return (
-            <Box key={section.key} flexDirection="column" marginTop={section.open ? 1 : 0}>
-              <Box flexDirection="row" paddingX={1} width={columns} backgroundColor={FILL.orange}>
-                {toggle(section, <Text bold color={COLOR.onFill} backgroundColor={FILL.orange}>{`${mark(section.open)} SYNTHESIS`}</Text>)}
-              </Box>
+            <Box key={section.key} flexDirection="column">
+              {heading(`${section.key}:heading`, 'Synthesis', top === null && index === 0, section)}
               {section.open && fit(key, section.text).map((block, part) => (
                 <Markdown key={`${key}-${part}`} text={block} />
               ))}
@@ -1212,9 +1295,9 @@ export const register: Register = (on, options) => {
         case 'body':
           // The text arrives fitted to the pane's width and within its budget.
           // The seat's hairline stands where a blank line would. A blank
-          // line follows when another section does; the footer brings its own.
+          // line follows when another seat row does; a heading brings its own.
           return (
-            <Box key={key} flexDirection="column" marginBottom={sections[index + 1] !== undefined && sections[index + 1]?.kind !== 'footer' ? 1 : 0}>
+            <Box key={key} flexDirection="column" marginBottom={drawn[index + 1]?.kind === 'seat' ? 1 : 0}>
               {fit(key, section.text).map((block, part) => (
                 <Markdown key={`${key}-${part}`} text={block} />
               ))}
@@ -1232,8 +1315,9 @@ export const register: Register = (on, options) => {
     const runDir = state.runDir
     return (
       <Box flexDirection="column">
-        {e.surface !== 'terminal' && retry && runDir ? [retryRow($.ui.resolve(e), retry, retryPresses($, runDir))] : []}
-        {sections.map(draw)}
+        {e.surface !== 'terminal' && retry && runDir ? [retryRow($.ui.resolve(e), e.surface, retry, retryPresses($, runDir))] : []}
+        {top === null ? null : <Box key="top" flexDirection="column" marginBottom={drawn.length > 0 ? 1 : 0}>{top}</Box>}
+        {drawn.map(draw)}
       </Box>
     )
   })

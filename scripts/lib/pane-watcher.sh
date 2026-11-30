@@ -287,9 +287,9 @@ eot=$(printf '\004')
 
 # Show the producer's retry offer (retry-offer: seconds it stays open, then one
 # failed provider per line) and wait for the reader's answer. r accepts by
-# renaming the offer to .retry — atomic against the producer withdrawing it, so
-# a key at the deadline is honored or visibly too late, never lost — and hands
-# the live loop back for the re-query; esc/ctrl-d close the pane, and the watch
+# renaming the offer to .retry — atomic against the producer withdrawing it —
+# and hands the live loop back for the re-query; the producer takes the retry
+# itself when the countdown runs out. esc/ctrl-d close the pane, and the watch
 # dir going away is what tells the producer to carry on without a retry.
 # Returns when the offer is gone (accepted or withdrawn) or the run finished.
 retry_offer_prompt() {
@@ -307,27 +307,24 @@ retry_offer_prompt() {
     while [[ -f "$WATCH/retry-offer" && ! -f "$WATCH/.done" && $tty_dead -eq 0 ]]; do
         remaining=$(( deadline - SECONDS ))
         (( remaining < 0 )) && remaining=0
-        # "[r] retry failed () · [esc/ctrl-d] close  NNs " is 46 columns; the
+        # "[r] retry failed () · [esc/ctrl-d] close  retry in NNs " is 55 columns; the
         # provider list gets the rest, cut with an ellipsis so the countdown
         # survives. Autowrap off while drawing, as for the waiting line: a
         # prompt wider than the pane must clip, not leave a stale wrapped row
         # every tick.
         pane_cols cols
-        budget=$(( cols - 46 )); (( budget < 8 )) && budget=8
+        budget=$(( cols - 55 )); (( budget < 8 )) && budget=8
         shown=$names
         (( ${#shown} > budget )) && shown="${shown:0:budget-1}…"
-        printf '\r\033[K\033[?7l\033[2m[r] retry failed (%s) · [esc/ctrl-d] close  %ds\033[0m \033[?7h' "$shown" "$remaining"
+        printf '\r\033[K\033[?7l\033[2m[r] retry failed (%s) · [esc/ctrl-d] close  retry in %ds\033[0m \033[?7h' "$shown" "$remaining"
         read_key key
         case $? in
             0)
                 case "$key" in
                     r|R)
-                        # A rename that finds the offer gone lost the race
-                        # with the producer's withdrawal: say so, or the
-                        # reader takes the resumed spinner for a retry.
-                        if ! mv -f "$WATCH/retry-offer" "$WATCH/.retry" 2>/dev/null; then
-                            printf '\r\033[K\033[2mretry offer expired\033[0m\n'
-                        fi
+                        # A rename that finds the offer gone came after the
+                        # countdown ran out, and the producer retries anyway.
+                        mv -f "$WATCH/retry-offer" "$WATCH/.retry" 2>/dev/null || true
                         break
                         ;;
                     "$esc"|"$eot") exit 0 ;;

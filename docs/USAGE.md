@@ -426,7 +426,7 @@ in the environment signs codex in instead, unless your config sets
 `cli_auth_credentials_store` to `keyring` or `auto`. With that keyring login,
 API key exported or not, with no login at all, or with a config that sets a
 `model_provider` other than `openai` or a `profile`, the check pauses for the
-session and its red row says why, as below for credits; fix the setup, then
+session and its row says why, as below for credits; fix the setup, then
 `/heads-up on`. Such a check counts under `failed`. A file with a `seats` list or
 a `models` map keeps the check off, and the reason names the key. `/heads-up on`, `/heads-up off` and setup drop both keys when they write, so the file reads again. A seat name that is not a council provider (no `scripts/providers/<seat>.sh`) is refused by `/heads-up on` and by setup before anything is written, with the real names listed; a check that fails to start, for instance on a seat typed by hand into the file, shows the red failure row and counts as failed. The seat gets 60 seconds per check (`COUNCIL_HEADS_UP_SEAT_SECONDS`), so a slow CLI such as antigravity, which the council itself allows twenty minutes, times out here; pick codex, gemini or another fast seat. `/heads-up on`
 and `/heads-up off` write the project file for you, keeping its seat and
@@ -454,7 +454,7 @@ opencode), timed out, or failed before it answered. The toast leaves the row out
 
 When codex reports that its workspace is out of credits (or at its usage
 limit), the check pauses for the rest of the session instead of failing at
-every cadence point. A red row above the prompt reads
+every cadence point. A row above the prompt, marked with a red `✗`, reads
 `heads-up paused · codex: <codex's own words>` with
 `0: Dismiss`, which hides the row and keeps the pause. While paused,
 `/heads-up status` adds the row `paused  codex: <codex's own words> ·

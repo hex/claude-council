@@ -4,6 +4,13 @@ All notable changes to claude-council are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
+## Unreleased
+
+### Changed
+- The council mod's bands and pane look like the claude-bloodhounds and workhorses mods beside them. Every band above the prompt opens with `◆ council` in Claude's orange and a grey `│`, at the prompt's left edge, with the run's state after it (the progress bar, `✓ finished: 4 of 5 answered`, `✗ kimi failed`) and capitalized buttons (`[ Open pane ]`, `[ Dismiss ]`). Every button in the bands and the pane is blue, as claude-bloodhounds draws its own, and has no key letter: click it, or press ctrl+x tab, Tab to it and Enter. The pane no longer answers the seat rows' `1` to `0` keys or its `a` and `c` keys, and the bands no longer answer `c`, `o`, `x`, `r` and `s`. A red `✗` marks a failure and the words after it stay plain. The pane opens on one line with a finished run's summary and the Fold or Expand and Cancel all buttons, and heads the seats and the synthesis with an orange title and a grey rule to its edge. The pane no longer draws the synthesis on an orange fill, the bands no longer draw a `COUNCIL` label, and the pane's buttons no longer sit on its last line. The bars are block bars on a grey `░` track, as the workhorses band draws its own: a `████` block sweeps a live seat's track, and the band's bar fills by the share of providers finished, with no `● running` before it. A failed seat's retry offer no longer replaces the progress band: the band keeps its bar and clock, names the failure and the seconds left in its event, and shows `[ Retry ]` and `[ Skip ]` before `[ Open pane ]`.
+- A retry offer left unanswered now retries the failed seats when its countdown runs out, in the Claude Code band and the tmux pane alike (`retry in 42s`). Skip in the band, or Esc in the tmux pane, carries on without the retry. `COUNCIL_RETRY_WAIT=0` still turns the offer and the retry off. The heads-up note keeps its own shape.
+- The heads-up pause row is plain text behind a red `✗`. The whole line used to be bold red, which was heavy to read.
+
 ## 2026.11.2
 
 ### Added

@@ -29,7 +29,7 @@ export function unseenRun(entries: readonly DirEntry[], shown: ReadonlySet<strin
   return entries.find(entry => entry.kind === 'dir' && entry.name.startsWith('run.') && !shown.has(entry.name))?.name
 }
 
-// What a seat row's digit does now: end the seat, re-query it, or open or
+// What a seat row's button does now: end the seat, re-query it, or open or
 // close the text under it.
 type SeatAction = { press: 'cancel' | 'retry' | 'open' | 'fold'; seat: string }
 type SeatNote = '' | 'cached' | 'fell back'
@@ -39,14 +39,14 @@ export type Section =
   // One row per seat, its status and its fold header at once, with the name
   // padded to the column and the action's seat unpadded. A closed seat, or one
   // with nothing to show, is the row alone: no reason or body follows it.
-  | { kind: 'seat'; key: string; fold: string; digit: string; stateColor: string; vendor: string; name: string; model: string; note: SeatNote; bar: string; time: string; open: boolean; action?: SeatAction }
+  | { kind: 'seat'; key: string; fold: string; stateColor: string; vendor: string; name: string; model: string; note: SeatNote; bar: string; time: string; open: boolean; action?: SeatAction }
   | { kind: 'reason'; text: string }
   | { kind: 'body'; text: string }
   | { kind: 'synthesis'; key: string; fold: string; open: true; text: string }
   | { kind: 'synthesis'; key: string; fold: string; open: false }
-  // The pane's keys that apply now, last.
+  // The pane's keys that apply now, on its first line, beside a finished run's summary.
   // a folds or expands two or more sections, c cancels every seat still out.
-  | { kind: 'footer'; fold?: { label: 'fold' | 'expand'; folds: string[] }; cancelAll: boolean }
+  | { kind: 'controls'; fold?: { label: 'fold' | 'expand'; folds: string[] }; cancelAll: boolean }
   // The empty run's one line.
   | { kind: 'note'; text: string }
 
@@ -136,7 +136,7 @@ export function queryingSince(since: Record<string, number>, providers: Provider
 // A seat row's action column: two cells of gap, then the widest a
 // bracketed Button draws, the longest verb inside its brackets.
 export const ACTION_COLUMNS = 2 + '[ cancel ]'.length
-// The narrowest bar whose sweep still shows track on either side of its dash.
+// The narrowest bar whose sweep still shows track on either side of its block.
 const NARROW_BAR_CELLS = 5
 
 const BAR_GAP = 2
@@ -186,9 +186,10 @@ export function isMoving(view: Pick<RunView, 'providers'> & SeatMarks): boolean 
   return !view.isDone && view.providers.some(provider => provider.state === 'querying' || seatState(provider, view) === 'retrying')
 }
 
-// A run that is live lists its seats with any open answers under them and
-// the synthesis last. A finished one leads with its summary, and, collapsing
-// when done, with the synthesis, the seats below it.
+// The pane opens on its controls, after a finished run's summary. A run that
+// is live then lists its seats with any open answers under them and the
+// synthesis last; a finished one, collapsing when done, the synthesis, the
+// seats below it.
 export function paneSections(
   { providers, responses, errors, cancels = [], retries = [], retriable = [], colors, isDone, synthesis, queryingSinceMs = {} }: RunView,
   { collapsesWhenDone = true, nowMs = 0, frame = 0, fitText = (text: string) => text, closed = new Set<string>(), columns }: { collapsesWhenDone?: boolean; nowMs?: number; frame?: number; fitText?: (text: string) => string; closed?: ReadonlySet<string>; columns?: number } = {},
@@ -258,8 +259,6 @@ export function paneSections(
       kind: 'seat',
       key,
       fold: seatFold,
-      // The keyboard's number row: 1 to 9, then 0 for the tenth seat.
-      digit: index < 10 ? String((index + 1) % 10) : '',
       stateColor: look.color,
       vendor: rgb(colors[name] ?? NEUTRAL_RGB),
       name: name.padEnd(names),
@@ -280,16 +279,16 @@ export function paneSections(
   if (synthesis) folds.push(synthesisFold)
   return withinTextBudget([
     ...(isDone ? [{ kind: 'summary' as const, text: summaryText(providers) }] : []),
+    controls(folds, closed, cancellable.length > 0),
     ...(isDone && collapsesWhenDone ? [...synthesisSection, ...seats] : [...seats, ...synthesisSection]),
-    footer(folds, closed, cancellable.length > 0),
   ])
 }
 
 // With two or more sections to fold, a folds them while any is open, else
 // expands them all; c cancels every seat still out.
-function footer(folds: string[], closed: ReadonlySet<string>, cancelAll: boolean): Section {
+function controls(folds: string[], closed: ReadonlySet<string>, cancelAll: boolean): Section {
   return {
-    kind: 'footer',
+    kind: 'controls',
     ...(folds.length > 1 ? { fold: { label: folds.some(each => !closed.has(each)) ? 'fold' : 'expand', folds } } : {}),
     cancelAll,
   }
@@ -304,7 +303,7 @@ export function seatFolds(sections: Section[]): string[] {
 
 // Claude Code refuses a Pane render carrying more than 100000 characters of
 // text and draws its own. The budget sits under that with room for what the
-// pane draws around the sections (the retry row, the action labels, the footer's keys).
+// pane draws around the sections (the retry row, the action labels, the controls' keys).
 const PANE_TEXT_BUDGET = 80000
 const CLIPPED = (more: number) => `\n\n_\u2026 ${more} more characters; the whole answer is in the result (/claude-council:result)_`
 
