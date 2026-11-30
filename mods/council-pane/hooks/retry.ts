@@ -13,6 +13,9 @@ export function parseRetryOffer(text: string): RetryOffer | undefined {
   return { seconds: Number(window), providers }
 }
 
+// The seconds until the run retries on its own, as the band and the desktop pane write them.
+export const retryCountdown = (offer: RetrySection): string => `retry in ${offer.remaining}s`
+
 export function retrySection(offer: RetryOffer, seenAtMs: number, nowMs: number): RetrySection {
   const remaining = Math.max(0, offer.seconds - Math.floor((nowMs - seenAtMs) / 1000))
   const { providers } = offer

@@ -2,7 +2,7 @@
 // ABOUTME: sweeps a shaded track while a seat has no share to show, or a fill of the share in eighths of a cell
 
 export const BAR_CELLS = 14
-// The bars in the bands above the prompt: the progress sweep and the retry countdown.
+// The bar in the progress band above the prompt.
 export const BAND_CELLS = 8
 
 export type BarFill = { kind: 'sweep'; frame: number } | { kind: 'share'; filled: number; total: number } | { kind: 'stub' } | { kind: 'empty' }
@@ -43,8 +43,10 @@ export function bar(fill: BarFill, cells = BAR_CELLS): string {
   }
 }
 
+const RUNS = new RegExp(`${TRACK}+|[^${TRACK}]+`, 'g')
+
 // A drawn bar cut into its runs of fill and of track, left to right, so the
 // track can take a colour of its own.
 export function barParts(drawn: string): { text: string; track: boolean }[] {
-  return (drawn.match(new RegExp(`${TRACK}+|[^${TRACK}]+`, 'g')) ?? []).map(text => ({ text, track: text[0] === TRACK }))
+  return (drawn.match(RUNS) ?? []).map(text => ({ text, track: text[0] === TRACK }))
 }
