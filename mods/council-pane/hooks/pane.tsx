@@ -839,7 +839,7 @@ function retryPresses($: EngineInterface, runDir: string) {
   }
 }
 
-// The band while a run is live: the sweep, the clock and the latest event,
+// The band while a run is live: the share of seats finished, the clock and the latest event,
 // then the buttons that apply now and Open pane, last on the row.
 function progressRow(
   ui: Pick<Elements['terminal'], 'Box' | 'Button' | 'Text'>,
@@ -854,8 +854,6 @@ function progressRow(
       {bandLabel(ui)}
       <ui.Box flexShrink={0}>
         <ui.Text>
-          <ui.Text color={COLOR.accent}>{'\u25cf'}</ui.Text>
-          {' running '}
           {barText(ui, progress.bar, COLOR.accent)}
           {progress.clock ? <ui.Text dimColor>{` ${progress.clock}`}</ui.Text> : null}
         </ui.Text>
@@ -1102,7 +1100,7 @@ export const register: Register = (on, options) => {
       // The offer joins the progress band: the failure and the seconds left
       // become its event, and Retry and Skip stand where Cancel all would.
       const press = retryPresses($, runDir)
-      const progress = state.view ? progressBand({ ...state.view, latest: `${retry.notice} \u00b7 ${retry.remaining}s` }, state.runStartedMs, state.nowMs, state.frame) : undefined
+      const progress = state.view ? progressBand({ ...state.view, latest: `${retry.notice} \u00b7 ${retry.remaining}s` }, state.runStartedMs, state.nowMs) : undefined
       if (!progress) return retryRow($.ui.resolve(e), e.surface, retry, press)
       const ui = $.ui.resolve(e)
       return progressRow(ui, e.surface, progress, [
@@ -1134,7 +1132,7 @@ export const register: Register = (on, options) => {
     // answer. Reading the session here subscribes the band to its changes.
     const session = await readSession($)
     const view = state.view
-    const progress = view ? progressBand(view, state.runStartedMs, state.nowMs, state.frame) : undefined
+    const progress = view ? progressBand(view, state.runStartedMs, state.nowMs) : undefined
     const shown = promptBand(session, progress !== undefined)
     if (shown.kind === 'paused') return pausedRow($.ui.resolve(e), shown.paused, () => dismissPause($, state))
     if (shown.kind === 'note') return headsUpRow($.ui.resolve(e), shown.band, headsUpPresses($, state, shown.band.id), state.headsUpTurnOffArmed === shown.band.id)
