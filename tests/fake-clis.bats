@@ -30,6 +30,19 @@ assert_cause_after_noise() {
     [[ "$stderr" != *"[2K"* && "$stderr" != *"[?25l"* ]]
 }
 
+# A prompt past the pipe buffer, and a CLI that answers and exits before
+# reading it: the provider script $1 must not fail on a broken pipe of its own
+# making, nor print one. $2 is the answer the fake gives.
+assert_answers_without_reading_stdin() {
+    export COUNCIL_FAKE_BEHAVIOR=ignore-stdin
+    local pf="$BATS_TEST_TMPDIR/prompt.txt"
+    big_prompt 300000 > "$pf"
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/$1" --prompt-file "$pf"
+    [ "$status" -eq 0 ]
+    [[ "$output" == "$2" ]]
+    [ -z "$stderr" ]
+}
+
 # The directory handed to agy via --add-dir. jq evaluates null+1 as 1, so a
 # missing flag would silently yield args[1] and every assertion downstream
 # would pass against the wrong value; the guard makes its absence a failure.
@@ -202,15 +215,7 @@ teardown() {
 }
 
 @test "codex.sh: a codex that answers without reading its stdin still succeeds, with nothing on stderr" {
-    # A prompt past the pipe buffer, and a CLI that exits before reading it:
-    # the seat must not fail on a broken pipe of its own making.
-    export COUNCIL_FAKE_BEHAVIOR=ignore-stdin
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
-    run --separate-stderr "${PROVIDERS_DIR_REAL}/codex.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [[ "$output" == "FAKE-CODEX-RESPONSE: answered without reading stdin" ]]
-    [ -z "$stderr" ]
+    assert_answers_without_reading_stdin codex.sh "FAKE-CODEX-RESPONSE: answered without reading stdin"
 }
 
 @test "codex.sh: empty response passes through with exit 0" {
@@ -1140,6 +1145,10 @@ kimi_agent_arg() {
 # cursor-cli.sh against the fake binary
 # ============================================================================
 
+@test "cursor-cli.sh: a cursor-agent that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin cursor-cli.sh "FAKE-CURSOR-AGENT-RESPONSE: deterministic answer"
+}
+
 @test "fixture: fake cursor-agent shadows any real cursor-agent on PATH" {
     run command -v cursor-agent
     [ "$status" -eq 0 ]
@@ -1242,6 +1251,10 @@ kimi_agent_arg() {
 # claude-cli.sh against the fake binary
 # ============================================================================
 
+@test "claude-cli.sh: a claude that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin claude-cli.sh "FAKE-CLAUDE-RESPONSE: deterministic answer"
+}
+
 @test "fixture: fake claude shadows any real claude on PATH" {
     run command -v claude
     [ "$status" -eq 0 ]
@@ -1339,6 +1352,10 @@ kimi_agent_arg() {
 # ============================================================================
 # copilot-cli.sh against the fake binary
 # ============================================================================
+
+@test "copilot-cli.sh: a copilot that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin copilot-cli.sh "FAKE-COPILOT-RESPONSE: deterministic answer"
+}
 
 @test "fixture: fake copilot shadows any real copilot on PATH" {
     run command -v copilot
@@ -1439,6 +1456,10 @@ kimi_agent_arg() {
 # ============================================================================
 # opencode.sh against the fake binary
 # ============================================================================
+
+@test "opencode.sh: an opencode that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin opencode.sh "FAKE-OPENCODE-RESPONSE: deterministic answer"
+}
 
 # The seat's run call; the session delete that follows it is the last call.
 opencode_run_call() {

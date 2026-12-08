@@ -108,7 +108,7 @@ ARGS=(run --standalone --format json)
 # value is provider/model, as the CLI names models.
 [[ "$MODEL" != default ]] && ARGS+=(-m "$MODEL")
 
-if printf '%s' "$FULL_PROMPT" | run_with_deadline "$COUNCIL_TIMEOUT" opencode "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP"; then rc=0; else rc=$?; fi
+if run_with_deadline "$COUNCIL_TIMEOUT" opencode "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP" <<< "$FULL_PROMPT"; then rc=0; else rc=$?; fi
 # One step_finish event per model request, summed. Its input leaves out the
 # cache reads and writes and its output the reasoning (opencode 2.1.3 prices
 # output and reasoning apart), so both are added back. A step that leaves its

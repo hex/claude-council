@@ -267,11 +267,11 @@ EOF
 if [[ " \$* " == *" --output-format json "* ]]; then
     # A bare -p reads the prompt from stdin; keep a copy so a test can assert
     # what reached the CLI and that it never rode argv.
-    if [[ " \$* " == *" -p --"* ]]; then
+    if [[ " \$* " == *" -p --"* && "\${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]]; then
         cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
     fi
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
-        valid)
+        valid|ignore-stdin)
             echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":1,"result":"$marker: deterministic answer","session_id":"fake","usage":{"inputTokens":20,"outputTokens":65,"cacheReadTokens":3000,"cacheWriteTokens":400}}'
             exit 0 ;;
         empty)
@@ -297,7 +297,7 @@ EOF
         cat >> "$FAKE_BIN_DIR/$bin" <<EOF
 # -p with no prompt argument reads the prompt from stdin; keep a copy so a
 # test can assert what reached the CLI and that it never rode argv.
-if [[ " \$* " == *" -p "* ]]; then
+if [[ " \$* " == *" -p "* && "\${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]]; then
     cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
 fi
 # The real CLI answers -p --output-format json with a JSON array of events;
@@ -306,7 +306,7 @@ fi
 # reached usage limit still exits 0, with is_error true.
 if [[ " \$* " == *" --output-format json "* ]]; then
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
-        valid)
+        valid|ignore-stdin)
             echo '[{"type":"system","subtype":"init"},{"type":"assistant"},{"type":"result","subtype":"success","is_error":false,"result":"$marker: deterministic answer","usage":{"input_tokens":30,"cache_creation_input_tokens":500,"cache_read_input_tokens":4000,"output_tokens":75}}]'
             exit 0 ;;
         empty)
@@ -345,9 +345,9 @@ EOF
 # With no -p it reads the prompt from stdin; keep a copy so a test can assert
 # what reached the CLI and that it never rode argv.
 if [[ " \$* " == *" --output-format json "* ]]; then
-    cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    [[ "\${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]] && cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
-        valid|empty|usage-without-inputTokens|usage-without-outputTokens)
+        valid|ignore-stdin|empty|usage-without-inputTokens|usage-without-outputTokens)
             ANSWER="$marker: deterministic answer"
             [[ "\${COUNCIL_FAKE_BEHAVIOR:-valid}" == "empty" ]] && ANSWER=""
             LEFT_OUT=""
@@ -391,14 +391,14 @@ EOF
 # requests, so a seat that kept one step's tokens would show it;
 # step-without-<field> leaves that count out of the first.
 if [[ "\${1:-}" == "run" && " \$* " == *" --format json "* ]]; then
-    cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    [[ "\${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]] && cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
     SID="ses_fake\${RANDOM}\${RANDOM}"
     echo "\$SID" > "\${COUNCIL_FAKE_STATE_DIR:?}/opencode-session.txt"
     CONFIG_EMPTY=false
     [[ -d "\${OPENCODE_CONFIG_DIR:-}" && -z "\$(ls -A "\$OPENCODE_CONFIG_DIR")" ]] && CONFIG_EMPTY=true
     record_env OPENCODE_ "\${COUNCIL_FAKE_STATE_DIR:?}/opencode-env.jsonl" "{\"config_dir_empty\":\$CONFIG_EMPTY}"
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
-        valid|empty|step-without-input|step-without-output)
+        valid|ignore-stdin|empty|step-without-input|step-without-output)
             ANSWER="$marker: deterministic answer"
             [[ "\${COUNCIL_FAKE_BEHAVIOR:-valid}" == "empty" ]] && ANSWER=""
             LEFT_OUT=""

@@ -85,7 +85,7 @@ ERR_TMP=$(mktemp "${TMPDIR:-/tmp}/council-cursor-cli-err.XXXXXX")
 OUT_TMP=$(mktemp "${TMPDIR:-/tmp}/council-cursor-cli-out.XXXXXX")
 trap 'rm -f "$ERR_TMP" "$OUT_TMP"' EXIT
 
-if printf '%s' "$FULL_PROMPT" | run_with_deadline "$COUNCIL_TIMEOUT" cursor-agent "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP"; then rc=0; else rc=$?; fi
+if run_with_deadline "$COUNCIL_TIMEOUT" cursor-agent "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP" <<< "$FULL_PROMPT"; then rc=0; else rc=$?; fi
 # The result envelope's usage, line by line as the answer is read. Its
 # inputTokens leave out the cache reads and writes, which are input too.
 emit_usage -nR '[inputs | fromjson? | objects | select(.type == "result")] | last | .usage

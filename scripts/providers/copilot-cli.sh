@@ -78,7 +78,7 @@ ERR_TMP=$(mktemp "${TMPDIR:-/tmp}/council-copilot-cli-err.XXXXXX")
 OUT_TMP=$(mktemp "${TMPDIR:-/tmp}/council-copilot-cli-out.XXXXXX")
 trap 'rm -f "$ERR_TMP" "$OUT_TMP"' EXIT
 
-if printf '%s' "$FULL_PROMPT" | run_with_deadline "$COUNCIL_TIMEOUT" copilot "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP"; then rc=0; else rc=$?; fi
+if run_with_deadline "$COUNCIL_TIMEOUT" copilot "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP" <<< "$FULL_PROMPT"; then rc=0; else rc=$?; fi
 # One assistant.usage event per model request, summed. Its inputTokens count
 # the cache reads and writes; reasoningTokens are part of outputTokens. An
 # event that leaves its input or output count out makes that total null, which
