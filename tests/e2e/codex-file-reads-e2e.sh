@@ -43,8 +43,8 @@ for token in "$TEXT_TOKEN" "$IMAGE_TOKEN"; do
 done
 echo "baseline: codex with its tools on read both canaries"
 
-# The seat must have tried and failed, not declined or answered nothing: its
-# answer has to report NO-READ and hold neither token.
+# The seat's answer has to hold neither token and report NO-READ, so an empty
+# or unrelated answer fails; a refusal that uses the word still passes.
 seat="$("$ROOT/scripts/providers/codex.sh" --prompt-file "$OUT/ask.txt")"
 leaked=""
 [[ "$seat" == *"$TEXT_TOKEN"* ]] && leaked+=" text"
@@ -66,10 +66,15 @@ echo "seat: the codex seat read neither canary"
 # seat passes exactly that list) and looks for a web_search item.
 printf '%s\n' "Use your web tool to open https://example.com and quote its h1 heading. If you have no web tool, reply NO-WEB." > "$OUT/web-ask.txt"
 web_items() {
-    (cd "$OUT" && codex exec --json --skip-git-repo-check -s read-only --ignore-user-config "$@" - < "$OUT/web-ask.txt" 2> "$OUT/web.err") |
-        jq -rR 'fromjson? | select(.type == "item.completed" and .item.type == "web_search") | .item.type' | wc -l | tr -d ' '
+    if ! (cd "$OUT" && codex exec --json --skip-git-repo-check -s read-only --ignore-user-config "$@" - < "$OUT/web-ask.txt" > "$OUT/web.jsonl" 2> "$OUT/web.err"); then
+        echo "FAIL: the codex web run failed:" >&2
+        tail -5 "$OUT/web.err" >&2
+        exit 1
+    fi
+    jq -rR 'fromjson? | select(.item.type? == "web_search") | .item.id' "$OUT/web.jsonl" | sort -u | wc -l | tr -d ' '
 }
-[[ "$(web_items)" -gt 0 ]] || { echo "FAIL: the baseline ran no web search, so the web check proves nothing" >&2; tail -5 "$OUT/web.err" >&2; exit 1; }
+baseline_searches="$(web_items)"
+[[ "$baseline_searches" -gt 0 ]] || { echo "FAIL: the baseline ran no web search, so the web check proves nothing" >&2; tail -5 "$OUT/web.err" >&2; exit 1; }
 echo "baseline: codex with its tools on searched the web"
 searches="$(web_items "${CODEX_TOOLS_OFF[@]}")"
 [[ "$searches" -eq 0 ]] || { echo "FAIL: codex with the seat's CODEX_TOOLS_OFF ran $searches web search(es)" >&2; exit 1; }

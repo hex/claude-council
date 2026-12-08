@@ -63,9 +63,11 @@ ARGS=(--output-format stream-json)
 # starting. The hooks in the user's ~/.kimi-code/config.toml still run: that
 # file also holds the login, so the seat's kimi home links to it (below).
 # Read before the seat changes directory, so a relative KIMI_CODE_HOME still
-# names the user's kimi home.
+# names the user's kimi home. A Windows drive path (C:\ or C:/) is absolute too.
 USER_KIMI_HOME="${KIMI_CODE_HOME:-$HOME/.kimi-code}"
-[[ "$USER_KIMI_HOME" == /* ]] || USER_KIMI_HOME="$(pwd -P)/$USER_KIMI_HOME"
+if [[ "$USER_KIMI_HOME" != /* && ! "$USER_KIMI_HOME" =~ ^[A-Za-z]:[\\/] ]]; then
+    USER_KIMI_HOME="$(pwd -P)/$USER_KIMI_HOME"
+fi
 seat_enter_scratch || exit 1
 
 # Bound the CLI the way API providers are bounded by curl --max-time:
@@ -101,6 +103,8 @@ if [[ "$(seat_platform)" != windows ]]; then
         fi
     done
     export KIMI_CODE_HOME="$RUN_KIMI_HOME"
+elif [[ -n "${KIMI_CODE_HOME:-}" ]]; then
+    export KIMI_CODE_HOME="$USER_KIMI_HOME"
 fi
 
 # kimi takes its prompt only as the value of -p: it reads no stdin and has no

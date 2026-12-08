@@ -689,6 +689,7 @@ region -> $user_home/region"
     run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
     [ "$status" -eq 0 ]
     assert_eq "$(cat "$HOME/.kimi-code/credentials/kimi-code.json")" "refreshed-token"
+    [ -s "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt" ]
     [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
 }
 
@@ -698,6 +699,7 @@ region -> $user_home/region"
     export COUNCIL_FAKE_BEHAVIOR=hang COUNCIL_FAKE_SLEEP=30 COUNCIL_TIMEOUT=1
     run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
     [ "$status" -eq 1 ]
+    [ -s "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt" ]
     [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
     [ ! -e "$HOME/.kimi-code/sessions" ]
 }
@@ -710,6 +712,7 @@ region -> $user_home/region"
     export COUNCIL_FAKE_BEHAVIOR=error
     run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
     [ "$status" -eq 1 ]
+    [ -s "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt" ]
     [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
     [ "$(home_manifest)" = "$before" ]
 }
@@ -739,6 +742,25 @@ credentials -> $KIMI_CODE_HOME/credentials"
     abs=$(pwd -P)/rel-kimi
     assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home-entries.txt")" "config.toml -> $abs/config.toml
 credentials -> $abs/credentials"
+}
+
+@test "kimi-cli.sh: on Windows kimi keeps the user's KIMI_CODE_HOME, a relative one made absolute and a drive path left as given" {
+    fake_platform MINGW64_NT-10.0-26100
+    mkdir -p "$BATS_TEST_TMPDIR/caller/rel-kimi"
+    cd "$BATS_TEST_TMPDIR/caller"
+    export KIMI_CODE_HOME=rel-kimi COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" "$(pwd -P)/rel-kimi"
+    # A drive path names a real directory only on Windows itself.
+    is_windows || return 0
+    local drive_home
+    drive_home=$(cygpath -w "$BATS_TEST_TMPDIR/drive-kimi")
+    mkdir -p "$BATS_TEST_TMPDIR/drive-kimi"
+    export KIMI_CODE_HOME="$drive_home"
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" "$drive_home"
 }
 
 @test "kimi-cli.sh: a moved question keeps its own \${...} literal, and the answer gets it back" {
