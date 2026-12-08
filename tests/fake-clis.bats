@@ -642,7 +642,9 @@ kimi_agent_arg() {
     run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "a question longer than eight characters"
     [ "$status" -eq 0 ]
     [ -z "$stderr" ]
-    [[ "$(kimi_agent_arg)" != */prompts/kimi-cli-agent.md ]]
+    local agent_arg
+    agent_arg=$(kimi_agent_arg)
+    [[ "$agent_arg" == */council-kimi.*/council-kimi-agent.md ]]
 }
 
 @test "kimi-cli.sh: a malformed COUNCIL_ARGV_LIMIT warns and still moves the question" {
@@ -650,7 +652,9 @@ kimi_agent_arg() {
     run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "$(big_prompt 30000)"
     [ "$status" -eq 0 ]
     [[ "$stderr" == *"COUNCIL_ARGV_LIMIT must be a plain byte count, got '24k'; using 24000."* ]]
-    [[ "$(kimi_agent_arg)" != */prompts/kimi-cli-agent.md ]]
+    local agent_arg
+    agent_arg=$(kimi_agent_arg)
+    [[ "$agent_arg" == */council-kimi.*/council-kimi-agent.md ]]
 }
 
 @test "kimi-cli.sh: passes no -m when KIMI_CLI_MODEL is unset, deferring to the CLI's own default" {
@@ -1110,6 +1114,26 @@ kimi_agent_arg() {
     [[ "$prompt_arg" != *"ZZZZZZZZZZ"* ]]
     # The bad value must not pass unremarked
     [[ "$stderr" == *"COUNCIL_ARGV_LIMIT"* ]]
+}
+
+@test "antigravity.sh: a COUNCIL_ARGV_LIMIT with a leading zero is read in base 10" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=08
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/antigravity.sh" "$(big_prompt)"
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    local prompt_arg
+    prompt_arg=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | jq -r '.args[-1]')
+    [[ "$prompt_arg" == *"council-agy-prompt"* ]]
+}
+
+@test "kimi-cli.sh and antigravity.sh: a COUNCIL_ARGV_LIMIT past nine digits warns rather than wrapping" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=99999999999999999999
+    local seat
+    for seat in kimi-cli antigravity; do
+        run --separate-stderr "${PROVIDERS_DIR_REAL}/${seat}.sh" "$(big_prompt 30000)"
+        [ "$status" -eq 0 ] || return 1
+        [[ "$stderr" == *"got '99999999999999999999'; using 24000."* ]] || return 1
+    done
 }
 
 # ============================================================================

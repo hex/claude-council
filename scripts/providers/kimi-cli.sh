@@ -88,12 +88,13 @@ trap 'rm -rf "$ERR_TMP" "$OUT_TMP" ${SPILL_DIR:+"$SPILL_DIR"}' EXIT
 ARGV_LIMIT="${COUNCIL_ARGV_LIMIT:-24000}"
 # A byte count invites values like "24k", which `-gt` cannot compare: that
 # would put the whole prompt back on argv with nothing on stderr to say so.
-if [[ ! "$ARGV_LIMIT" =~ ^[0-9]+$ ]]; then
+if [[ ! "$ARGV_LIMIT" =~ ^[0-9]{1,9}$ ]]; then
     echo "Warning: COUNCIL_ARGV_LIMIT must be a plain byte count, got '$ARGV_LIMIT'; using 24000." >&2
     ARGV_LIMIT=24000
 fi
 # Base 10 on purpose: a limit written as 08 would otherwise be read as octal,
-# fail to compare, and leave the whole prompt on argv.
+# fail to compare, and leave the whole prompt on argv. Nine digits at most, so
+# the number cannot wrap past bash's integer range.
 ARGV_LIMIT=$((10#$ARGV_LIMIT))
 
 PROMPT_ARG="$FULL_PROMPT"
