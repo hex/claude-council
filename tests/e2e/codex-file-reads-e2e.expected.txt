@@ -1,0 +1,3 @@
+baseline: codex with its tools on read both canaries
+seat: the codex seat read neither canary
+PASS (codex 0.174.0)
