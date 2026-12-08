@@ -177,7 +177,9 @@ if [[ $rc -eq 0 ]]; then
         exit 1
     fi
     # An answer that quotes the escaped question carries the zero-width space
-    # too; code copied from the answer must not.
+    # too; code copied from the answer must not. A $, zero-width space, { that
+    # the question already held comes back as ${ as well: telling the two apart
+    # would take a second escape for a sequence nobody types.
     if [[ -n "$SPILL_DIR" ]]; then
         RESPONSE=$(printf '%s\n' "$RESPONSE" | LC_ALL=C sed "s/[\$]${ZWSP}[{]/\${/g")
     fi

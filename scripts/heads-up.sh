@@ -155,7 +155,7 @@ apply_pick() {
 
 # codex in the run dir, so no repository's AGENTS.md or skills load.
 codex_call() {
-    local args=(exec --json --skip-git-repo-check -s read-only "${CODEX_FILE_TOOLS_OFF[@]}"
+    local args=(exec --json --skip-git-repo-check -s read-only "${CODEX_TOOLS_OFF[@]}"
         --output-schema "${SCRIPT_DIR}/heads-up.schema.json" -o "${RUN_DIR}/seat.out" -)
     ( provider_env_scrub codex
       cd "$RUN_DIR"

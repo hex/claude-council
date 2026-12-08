@@ -7,7 +7,7 @@ to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 ## Unreleased
 
 ### Security
-- The codex seat and the heads-up check no longer let codex read files outside its working directory. Its read-only sandbox still let the shell print any file by absolute path, and the image viewer and image editor open any image, so text in a `--file` could ask codex to put local files into its answer. Both now start codex with `--disable` for `shell_tool`, `unified_exec`, `view_image` and `image_generation`. Measured on codex-cli 0.174.0: the same requests, a sub-agent's included, now read nothing.
+- The codex seat and the heads-up check no longer let codex read files outside its working directory. Its read-only sandbox still let the shell print any file by absolute path, and the image viewer and image editor open any image, so text in a `--file` could ask codex to put local files into its answer. Both now start codex with `--disable` for `shell_tool`, `unified_exec`, `view_image` and `image_generation`, and with web search off (`-c web_search="disabled"`), so the same text cannot have codex carry the question to a URL either. Measured on codex-cli 0.174.0: the same requests, a sub-agent's included, now read nothing, and a request to open a web page runs no search.
 
 - The kimi-cli seat no longer leaves each council question on disk. kimi saves every run as a session in its home, prompt and `--file` text included, and has no command to delete one. The seat now runs kimi under a home of its own for the run, which links the user's `config.toml`, `credentials`, `device_id` and `region`; the seat removes it when the run ends, timeouts and failures included. On Windows, where a link can come out as a copy, kimi keeps the user's home and its sessions.
 

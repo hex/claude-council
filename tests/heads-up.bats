@@ -190,7 +190,8 @@ result() {
     args=$(same_paths $(jq -r '.args[]' "$COUNCIL_FAKE_STATE_DIR/calls.jsonl"))
     dir=$(cd "$SCRIPTS_DIR" && pwd)
     expected=$(same_paths exec --json --skip-git-repo-check -s read-only \
-        --disable shell_tool --disable unified_exec --disable view_image --disable image_generation --output-schema "${dir}/heads-up.schema.json" -o "${RUN_DIR}/seat.out" -)
+        --disable shell_tool --disable unified_exec --disable view_image --disable image_generation \
+        -c 'web_search="disabled"' --output-schema "${dir}/heads-up.schema.json" -o "${RUN_DIR}/seat.out" -)
     echo "recorded: $args"
     echo "expected: $expected"
     [ "$args" = "$expected" ]

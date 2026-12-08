@@ -147,10 +147,10 @@ teardown() {
     [[ "$(echo "$call" | jq -r '.args | index("-s") as $i | .[$i+1]')" == "read-only" ]]
 }
 
-@test "codex.sh: switches off every codex tool that can read a file outside its working directory" {
+@test "codex.sh: switches off every codex tool that can read a file outside its working directory or reach the web" {
     # The read-only sandbox still lets the shell, the image viewer and the
     # image editor open any path (codex-cli 0.174.0), so a --file could pull
-    # local files into the answer.
+    # local files into the answer, and web search could carry its text out.
     export COUNCIL_FAKE_BEHAVIOR=valid
     run "${PROVIDERS_DIR_REAL}/codex.sh" "the user question"
     [ "$status" -eq 0 ]
@@ -158,6 +158,8 @@ teardown() {
     call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
     assert_eq "$(echo "$call" | jq -r '.args as $a | [range($a | length) | select($a[.] == "--disable") | $a[. + 1]] | sort | join(" ")')" \
         "image_generation shell_tool unified_exec view_image"
+    assert_eq "$(echo "$call" | jq -r '.args as $a | [range($a | length) | select($a[.] == "-c") | $a[. + 1]] | join(" ")')" \
+        'web_search="disabled"'
 }
 
 @test "codex.sh: a CLI that exits 0 on the deadline signal is a timeout, not an empty answer" {
