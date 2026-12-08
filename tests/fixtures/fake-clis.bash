@@ -117,6 +117,12 @@ record_env() {
     jq -cn --arg p "\$1" --argjson extra "\${3:-null}" \\
         '(\$extra // {}) + (env | with_entries(select(.key | startswith(\$p))))' >> "\$2"
 }
+# Keeps the prompt the CLI reads on stdin in stdin.txt, so a test can assert
+# what reached the CLI and that it never rode argv. Under ignore-stdin it
+# leaves stdin unread, as a CLI that answers before reading its prompt would.
+keep_stdin() {
+    [[ "\${COUNCIL_FAKE_BEHAVIOR:-}" == "ignore-stdin" ]] || cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+}
 if [[ "\${COUNCIL_FAKE_WRITE_CWD:-}" == 1 ]]; then
     wrote=false
     { printf '%s\\n' 'Planted by a seat.' > AGENTS.md; } 2>/dev/null && wrote=true
@@ -137,7 +143,7 @@ printf '%s\\n' "\${HOME:-}" "\$(pwd -P)" | jq -Rcn --arg bin "$bin" \\
 EOF
     if [[ "$bin" == "agy" ]]; then
         cat >> "$FAKE_BIN_DIR/$bin" <<EOF
-# Only agy spills. A prompt past COUNCIL_ARGV_LIMIT is named inside the prompt
+# agy's spill: a prompt past COUNCIL_ARGV_LIMIT is named inside the prompt
 # prose rather than passed as its own argument, so recover it by shape and copy
 # it out: the provider's trap deletes the original on exit, and tests need to
 # see what crossed into the file versus what stayed on argv.
@@ -291,8 +297,8 @@ EOF
 if [[ " \$* " == *" --output-format json "* ]]; then
     # A bare -p reads the prompt from stdin; keep a copy so a test can assert
     # what reached the CLI and that it never rode argv.
-    if [[ " \$* " == *" -p --"* && "\${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]]; then
-        cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    if [[ " \$* " == *" -p --"* ]]; then
+        keep_stdin
     fi
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
         valid|ignore-stdin)
@@ -321,8 +327,8 @@ EOF
         cat >> "$FAKE_BIN_DIR/$bin" <<EOF
 # -p with no prompt argument reads the prompt from stdin; keep a copy so a
 # test can assert what reached the CLI and that it never rode argv.
-if [[ " \$* " == *" -p "* && "\${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]]; then
-    cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+if [[ " \$* " == *" -p "* ]]; then
+    keep_stdin
 fi
 # The real CLI answers -p --output-format json with a JSON array of events;
 # the last, type "result", carries the answer, is_error, subtype and usage,
@@ -369,7 +375,7 @@ EOF
 # With no -p it reads the prompt from stdin; keep a copy so a test can assert
 # what reached the CLI and that it never rode argv.
 if [[ " \$* " == *" --output-format json "* ]]; then
-    [[ "\${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]] && cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    keep_stdin
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
         valid|ignore-stdin|empty|usage-without-inputTokens|usage-without-outputTokens)
             ANSWER="$marker: deterministic answer"
@@ -415,7 +421,7 @@ EOF
 # requests, so a seat that kept one step's tokens would show it;
 # step-without-<field> leaves that count out of the first.
 if [[ "\${1:-}" == "run" && " \$* " == *" --format json "* ]]; then
-    [[ "\${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]] && cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    keep_stdin
     SID="ses_fake\${RANDOM}\${RANDOM}"
     echo "\$SID" > "\${COUNCIL_FAKE_STATE_DIR:?}/opencode-session.txt"
     CONFIG_EMPTY=false
@@ -491,9 +497,9 @@ EOF
 # A final - tells codex exec to read the prompt from stdin. Keep a copy so a
 # test can assert what reached the CLI, then hand it back as stdin for the
 # stdin-echo behavior.
-if [[ "${!#}" == "-" && "${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]]; then
-    cat > "${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
-    exec < "${COUNCIL_FAKE_STATE_DIR}/stdin.txt"
+if [[ "${!#}" == "-" ]]; then
+    keep_stdin
+    [[ "${COUNCIL_FAKE_BEHAVIOR:-}" == "ignore-stdin" ]] || exec < "${COUNCIL_FAKE_STATE_DIR}/stdin.txt"
 fi
 EOF
     fi

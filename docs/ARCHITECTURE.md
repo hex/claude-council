@@ -274,8 +274,9 @@ The shared mechanics live in `lib/seat-isolation.sh`:
   with them (`CODEX_TOOLS_OFF` in `lib/codex-home.sh`). A codex login kept in
   the system keyring runs the seat under the user's own `CODEX_HOME`, so the
   tools above stay off but the MCP servers, plugins and apps in the user's
-  config load, and one of those can still read files or reach the web. A seat enters it with `seat_enter_scratch`, one line
-  in each provider script. `seat_make_root`, which both `seat_enter_scratch`
+  config load, and one of those can still read files or reach the web. A seat
+  enters the directory with `seat_enter_scratch`, one line in each provider
+  script. `seat_make_root`, which both `seat_enter_scratch`
   and `seat_home` call to create the per-user root, refuses a `TMPDIR` whose
   physical path has a `.git` directory or file in the root or any directory
   above it, before it creates the root: opencode takes the whole repository as the
@@ -582,7 +583,7 @@ typed or submitted by cs/cs-rotate, only typed ones shown; a
 transcript with none is kind skipped: nobody
 to warn, no seat asked, nothing leaves the machine) ->
 prompts/heads-up.md ->
-the one seat (codex: codex exec --output-schema from the run dir,
+the one seat (codex: codex exec --output-schema with CODEX_TOOLS_OFF, from the run dir,
 under a CODEX_HOME there holding the model, the effort and a link
 to the user's auth.json when there is one, gated on turn.completed; others: providers/<seat>.sh, first-line NONE or
 NOTE:, TAG:, TOPIC:, TITLE: and POINT: lines) -> result.json
@@ -1058,6 +1059,8 @@ claude-council/
 │   ├── shards/                  # Which bats files each Windows CI shard runs
 │   ├── test_helper.bash         # Shared test utilities
 │   ├── e2e/                     # Run by hand, not by run_tests.sh; each script has a recorded passing run
+│   │   ├── codex-file-reads-e2e.sh  # The codex seat against the real, logged-in codex: canary files outside its directory and a web request, its tools on and then off
+│   │   ├── codex-file-reads-e2e.expected.txt
 │   │   ├── extension-e2e.sh     # The Desktop extension's server against the real provider APIs, with the keys in your environment
 │   │   ├── heads-up-e2e.sh      # The heads-up side-check in a real Claude Code, driven through tmux, with the fake codex as the seat
 │   │   ├── heads-up-e2e.expected.txt
@@ -1152,7 +1155,7 @@ claude-council/
 | `OLLAMA_MODEL` | (unset) | Local model id; when unset, whichever model `ollama list` shows first |
 | `OLLAMA_HOST` | http://localhost:11434 | Ollama server, following Ollama's own convention |
 | `COUNCIL_PROVIDERS` | (unset) | Comma-separated roster queried by default, ahead of discovery; `--providers` still wins per call |
-| `COUNCIL_ARGV_LIMIT` | 24000 | Prompt length past which `antigravity` writes the question to a file and points `agy` at it, and `kimi-cli` moves the question into a per-run copy of its no-tools agent file, since Windows caps a command line at 32k and Linux one argument at 128 KiB |
+| `COUNCIL_ARGV_LIMIT` | 24000 | Prompt length past which `antigravity` writes the question to a file and points `agy` at it, and `kimi-cli` moves the question into a per-run copy of its no-tools agent file (kimi's system prompt), since Windows caps a command line at 32k and Linux one argument at 128 KiB |
 | `COUNCIL_MAX_TOKENS` | 2048 | Max response tokens (`ollama` uses a 4096 base) |
 | `COUNCIL_MAX_RETRIES` | 3 | Retry attempts |
 | `COUNCIL_RETRY_DELAY` | 1 | Initial retry delay (s) |

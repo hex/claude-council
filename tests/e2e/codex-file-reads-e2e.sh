@@ -19,7 +19,7 @@ command -v magick > /dev/null || { echo "FAIL: magick (ImageMagick 7) is needed 
 if command -v fc-match > /dev/null; then
     FONT="$(fc-match -f '%{file}' sans)"
 else
-    FONT="$(find /System/Library/Fonts -name '*.tt[cf]' | head -1)"
+    FONT="$(find /System/Library/Fonts -name '*.tt[cf]' -print -quit)"
 fi
 [[ -f "$FONT" ]] || { echo "FAIL: no font file found for the image canary" >&2; exit 1; }
 

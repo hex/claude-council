@@ -60,10 +60,13 @@ ARGS=(--output-format stream-json)
 # The agent file is the whole system prompt, so no AGENTS.md, skill or
 # directory listing reaches it; the scratch working directory
 # (lib/seat-isolation.sh) still keeps a project's .mcp.json servers from
-# starting. The hooks in the user's ~/.kimi-code/config.toml still run: that
-# file also holds the login, so the seat's kimi home links to it (below).
-# Read before the seat changes directory, so a relative KIMI_CODE_HOME still
-# names the user's kimi home. A Windows drive path (C:\ or C:/) is absolute too.
+# starting. The hooks in the user's config.toml (in KIMI_CODE_HOME, else
+# ~/.kimi-code) still run: that file also holds the login, so the seat's kimi
+# home links to it (below).
+
+# USER_KIMI_HOME is resolved before the seat changes directory, so a relative
+# KIMI_CODE_HOME still names the user's kimi home. A Windows drive path (C:\ or
+# C:/) is absolute too.
 USER_KIMI_HOME="${KIMI_CODE_HOME:-$HOME/.kimi-code}"
 if [[ "$USER_KIMI_HOME" != /* && ! "$USER_KIMI_HOME" =~ ^[A-Za-z]:[\\/] ]]; then
     USER_KIMI_HOME="$(pwd -P)/$USER_KIMI_HOME"

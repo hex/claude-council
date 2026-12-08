@@ -57,13 +57,31 @@ assert_answers_without_reading_stdin() {
     [ -z "$stderr" ]
 }
 
-# The directory handed to agy via --add-dir. jq evaluates null+1 as 1, so a
-# missing flag would silently yield args[1] and every assertion downstream
-# would pass against the wrong value; the guard makes its absence a failure.
-granted_dir() {
-    local call="$1"
-    [[ "$(echo "$call" | jq -r '.args | index("--add-dir")')" != "null" ]] || return 1
-    echo "$call" | jq -r '.args | index("--add-dir") as $i | .[$i+1]'
+# A prompt past Linux's 128 KiB cap on one argument: the provider script $1
+# must hand every line of it to the CLI, where the fake keeps it in the state
+# file $2, and keep the call's own arguments under $3 bytes. The call measured
+# is the last one in calls.jsonl, or what the function named $4 prints.
+assert_prompt_reaches_whole() {
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    unset COUNCIL_ARGV_LIMIT
+    local pf="$BATS_TEST_TMPDIR/prompt.txt" call
+    varied_prompt 300000 > "$pf"
+    run "${PROVIDERS_DIR_REAL}/$1" --prompt-file "$pf"
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/$2")" == *"$(cat "$pf")" ]] || return 1
+    if [[ -n "${4:-}" ]]; then
+        call=$("$4")
+    else
+        call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
+    fi
+    [ "$(printf '%s\n' "$call" | wc -c)" -lt "$3" ]
+}
+
+# The value after flag $2 in the recorded call $1. jq evaluates null+1 as 1, so
+# a missing flag would silently yield args[1] and every assertion downstream
+# would pass against the wrong value; -e makes its absence a failure.
+flag_arg() {
+    echo "$1" | jq -re --arg flag "$2" '.args | index($flag) as $i | if $i == null then null else .[$i+1] end'
 }
 
 setup() {
@@ -234,13 +252,7 @@ teardown() {
 }
 
 @test "codex.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    varied_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/codex.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole codex.sh stdin.txt 1000
 }
 
 @test "codex.sh: a codex that answers without reading its stdin still succeeds, with nothing on stderr" {
@@ -370,13 +382,7 @@ teardown() {
 }
 
 @test "grok-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    varied_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/grok-cli.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/grok-prompt.txt")" == *"$(cat "$pf")" ]]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole grok-cli.sh grok-prompt.txt 1000
 }
 
 @test "grok-cli.sh: the prompt file survives neither a success nor a failure" {
@@ -388,8 +394,7 @@ teardown() {
         run "${PROVIDERS_DIR_REAL}/grok-cli.sh" "the user question"
         [ "$status" -eq "$expected" ] || return 1
         call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
-        # -e fails on a null, so a missing flag cannot fall through to args[1]
-        prompt_file=$(echo "$call" | jq -re '.args | index("--prompt-file") as $i | if $i == null then null else .[$i+1] end') || return 1
+        prompt_file=$(flag_arg "$call" --prompt-file) || return 1
         [[ ! -e "$prompt_file" ]] || return 1
     done
 }
@@ -589,8 +594,7 @@ $off" ]
 
 # The --agent-file argument of kimi's last call.
 kimi_agent_arg() {
-    tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" \
-        | jq -re '.args | index("--agent-file") as $i | if $i == null then null else .[$i+1] end'
+    flag_arg "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")" --agent-file
 }
 
 @test "kimi-cli.sh: a prompt under COUNCIL_ARGV_LIMIT rides -p with the static no-tools agent" {
@@ -632,14 +636,7 @@ kimi_agent_arg() {
 }
 
 @test "kimi-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    unset COUNCIL_ARGV_LIMIT
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    varied_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-agent.md")" == *"$(cat "$pf")" ]]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 2000 ]
+    assert_prompt_reaches_whole kimi-cli.sh kimi-agent.md 2000
 }
 
 @test "kimi-cli.sh: a per-run agent file outlives neither a failing kimi nor a TMPDIR with spaces" {
@@ -791,7 +788,10 @@ credentials -> $abs/credentials"
 
 @test "kimi-cli.sh: a COUNCIL_ARGV_LIMIT with a leading zero is read in base 10" {
     export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=08
-    run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "a question longer than eight characters"
+    # The council's system prompt alone is past eight characters, so any
+    # question spills. Read as octal, 08 fails the comparison with an error on
+    # stderr and leaves the whole prompt on argv; the empty stderr catches that.
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
     [ "$status" -eq 0 ]
     [ -z "$stderr" ]
     local agent_arg
@@ -947,7 +947,7 @@ credentials -> $abs/credentials"
     [ "$status" -eq 0 ]
     local call granted
     call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
-    granted=$(granted_dir "$call")
+    granted=$(flag_arg "$call" --add-dir)
     [[ -n "$granted" && "$granted" != "null" ]]
     # --sandbox is agy's entire restriction surface (it has no allowed-tools
     # flag), so the directory handed to --add-dir is the one place that posture
@@ -984,7 +984,7 @@ credentials -> $abs/credentials"
     # Take the directory from the --add-dir argument rather than grepping the
     # path out of the prompt prose: a TMPDIR containing a space truncates that
     # grep, and the assertion then passes against a path that never existed.
-    granted=$(granted_dir "$call")
+    granted=$(flag_arg "$call" --add-dir)
     [[ -n "$granted" && "$granted" != "null" ]]
     # The whole directory goes, not just the file inside it
     [[ ! -e "$granted" ]]
@@ -1335,13 +1335,7 @@ credentials -> $abs/credentials"
 }
 
 @test "cursor-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    varied_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/cursor-cli.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole cursor-cli.sh stdin.txt 1000
 }
 
 @test "cursor-cli.sh: passes --model only when CURSOR_CLI_MODEL or the CLI's own config names one" {
@@ -1446,13 +1440,7 @@ credentials -> $abs/credentials"
 }
 
 @test "claude-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    varied_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/claude-cli.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole claude-cli.sh stdin.txt 1000
 }
 
 @test "claude-cli.sh: passes --model only when CLAUDE_CLI_MODEL is set" {
@@ -1552,13 +1540,7 @@ credentials -> $abs/credentials"
 }
 
 @test "copilot-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    varied_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/copilot-cli.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole copilot-cli.sh stdin.txt 1000
 }
 
 @test "copilot-cli.sh: passes --model only when COPILOT_CLI_MODEL is set" {
@@ -1703,13 +1685,7 @@ opencode_run_call() {
 }
 
 @test "opencode.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    varied_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/opencode.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
-    [ "$(opencode_run_call | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole opencode.sh stdin.txt 1000 opencode_run_call
 }
 
 @test "opencode.sh: passes the model from the user's opencode.json as -m" {

@@ -298,8 +298,11 @@ reproduce them.
 Every CLI seat runs from an empty directory, `$TMPDIR/claude-council-<uid>/seat`,
 where `<uid>` is your numeric user id. The `CLAUDE.md`, `AGENTS.md`, rules,
 skills, hooks and MCP servers of the project you ask from don't reach it. The
-directory doesn't limit what a seat can read: codex, for example, can still
-open any file by its full path.
+directory doesn't limit what a seat can read, so the codex seat switches off
+the codex tools that can open any file by its full path (its shell, image
+viewer and image editor), and its web search. A codex login kept in the system
+keyring still runs the seat under your own `~/.codex`, where the MCP servers,
+plugins and apps in your config load and can read files or reach the web.
 
 The directory is read-only. That stops a seat writing a file there, but not a
 seat that changes the mode first. A seat also refuses to start when it finds

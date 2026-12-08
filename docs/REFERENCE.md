@@ -325,6 +325,10 @@ council denies them outright rather than letting a prompt drive file writes or
 shell commands. Kimi also takes its prompt only as the value of `-p`, so past
 `COUNCIL_ARGV_LIMIT` the question moves into the body of a per-run copy of that
 agent file, which still grants no tools, and the run deletes it when it ends.
+That file is kimi's system prompt, so past the limit the question, `--file`
+text included, reaches kimi as part of its instructions rather than as the
+user's message. It can steer the answer more than it would below the limit;
+with no tools granted, it can do nothing else.
 kimi expands a `${name}` it knows, such as `${cwd}` or `${os}`, in that file,
 so the seat puts a zero-width space after each `$` that comes before a `{`, and
 takes it out of the answer again. The
