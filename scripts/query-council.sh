@@ -299,6 +299,11 @@ if [[ -n "$FILTER_PROVIDERS" ]]; then
     reject_unknown_providers --providers "${PROVIDERS[@]+"${PROVIDERS[@]}"}" || exit 1
 else
     read -ra PROVIDERS <<< "$(default_provider_set)"
+    # Discovery names only seats it found scripts for; a pinned roster names
+    # whatever was typed.
+    if [[ -n "${COUNCIL_PROVIDERS:-}" ]]; then
+        reject_unknown_providers COUNCIL_PROVIDERS "${PROVIDERS[@]+"${PROVIDERS[@]}"}" || exit 1
+    fi
 fi
 
 if [[ ${#PROVIDERS[@]} -eq 0 ]]; then

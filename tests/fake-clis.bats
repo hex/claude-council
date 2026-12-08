@@ -1310,6 +1310,20 @@ Error: unknown provider 'zzzz' in --providers
   Known providers: codex" ]
 }
 
+@test "provider roster: an unknown name in COUNCIL_PROVIDERS fails the query, unless --providers overrides it" {
+    seat_stub_dir codex gemini
+    COUNCIL_PROVIDERS=codexx run_seat_council "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'codexx' in COUNCIL_PROVIDERS (did you mean 'codex'?)
+  Known providers: codex, gemini" ]
+    [ ! -s "$SEAT_CALLS" ]
+
+    # The flag replaces the standing roster, so the roster is not consulted.
+    COUNCIL_PROVIDERS=codexx run_seat_council --providers=codex "ping"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$SEAT_CALLS")" = "codex" ]
+}
+
 @test "--list-available reports the same default set as --list-default when a roster is pinned" {
     run bash -c "
         set -euo pipefail
