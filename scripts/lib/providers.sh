@@ -360,14 +360,17 @@ edit_distance() {
 # unknown name $1, or to empty when no seat is close. The seats to choose from
 # follow, in sorted order. The same name with "-cli" added or dropped wins
 # (claude for claude-cli), then the nearest seat at most two edits away, the
-# first in sorted order on a tie. Only a short seat-shaped name is measured: no
-# seat is a misspelling of anything else, and bash 3.2 slows quadratically on
-# long strings.
+# first in sorted order on a tie. Case, an underscore or a dot is compared as
+# the seat names spell it (CODEX, codex_cli). Only a short name of seat shape
+# is measured: no seat is a misspelling of anything else, and bash 3.2 slows
+# quadratically on long strings. The tr runs only on the error path.
 closest_provider() {
     local wanted="$1" result_var="$2" candidate distance best=3
     shift 2
     printf -v "$result_var" '%s' ""
-    [[ "$wanted" =~ ^[a-z][a-z0-9-]*$ && ${#wanted} -le 32 ]] || return 0
+    (( ${#wanted} <= 32 )) || return 0
+    wanted=$(printf '%s' "$wanted" | tr '[:upper:]_.' '[:lower:]--')
+    [[ "$wanted" =~ ^[a-z][a-z0-9-]*$ ]] || return 0
     for candidate in "$@"; do
         if [[ "$candidate" == "${wanted}-cli" || "${candidate}-cli" == "$wanted" ]]; then
             printf -v "$result_var" '%s' "$candidate"

@@ -76,6 +76,9 @@ any provider questions:
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/query-council.sh" --list-default 2>&1 | head -1
    ```
+   - If it prints a line starting `Error:` (such as `unknown provider` for a
+     `COUNCIL_PROVIDERS` entry that is not a seat) → show the user that line and
+     stop; do not offer the local council.
    - If this lists one or more providers → continue with the normal flow below.
    - If it is empty or reports `No providers configured` → do NOT hard-fail.
      Offer the local council:

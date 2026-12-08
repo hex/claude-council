@@ -329,9 +329,13 @@ Error: unknown provider 'codexx' in --providers (did you mean 'codex'?)
   Known providers: antigravity, claude-cli, codex, copilot-cli, ...
 ```
 
-The codex seat answers to `codex-cli` as well as `codex`, and a seat named
-twice, by either name, sits once. A call with `--providers` never reads
-`COUNCIL_PROVIDERS`, so an unknown seat there does not fail that call.
+In `--providers` and `COUNCIL_PROVIDERS` the codex seat answers to `codex-cli`
+as well as `codex`, and a seat named twice, by either name, sits once.
+`--roles` and the ask tools of the pane and the Desktop extension take
+`codex` only. A query with `--providers` never reads `COUNCIL_PROVIDERS`, so
+an unknown seat there does not fail that query, but the pane's ask tool lists
+the default seats first and does fail on it. The error lists the seats that
+have a script; the OpenRouter roster's `openrouter-N` seats are not listed.
 
 The Kimi CLI runs every prompt under an agent definition that grants it no tools
 (`prompts/kimi-cli-agent.md`). Its print mode auto-approves tool calls, so the
