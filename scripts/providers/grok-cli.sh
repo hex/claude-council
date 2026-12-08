@@ -107,9 +107,10 @@ ARGS+=(--cwd "$(pwd -P)")
 # docs/ARCHITECTURE.md for why the two defaults differ.
 COUNCIL_TIMEOUT="${COUNCIL_TIMEOUT:-${COUNCIL_CLI_TIMEOUT:-1200}}"
 
+PROMPT_FILE=""
 ERR_TMP=$(mktemp "${TMPDIR:-/tmp}/council-grok-cli-err.XXXXXX")
+trap 'rm -f "$ERR_TMP" ${PROMPT_FILE:+"$PROMPT_FILE"}' EXIT
 PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/council-grok-cli-prompt.XXXXXX")
-trap 'rm -f "$ERR_TMP" "$PROMPT_FILE"' EXIT
 printf '%s' "$FULL_PROMPT" > "$PROMPT_FILE"
 ARGS+=(--prompt-file "$PROMPT_FILE")
 

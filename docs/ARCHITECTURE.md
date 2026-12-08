@@ -181,8 +181,8 @@ Two flavors share the interface:
   `<model> via <sibling> API`. A CLI that times out or fails reports one line,
   `Error from <cli> CLI: …`, built by `cli_failure_message` (lib/cli-stderr.sh):
   the timeout, or the last 500 bytes of the CLI's stderr with colour codes
-  removed. `codex` runs with stdin from `/dev/null`, since `codex exec` reads a
-  stdin that is not a terminal. `cursor-cli` has no sibling: the council has no Cursor API
+  removed. `codex` gets its prompt as its whole stdin, so a
+  stdin the caller left open never reaches it. `cursor-cli` has no sibling: the council has no Cursor API
   seat, so its failure is final. It is gated on `cursor-agent`, not the `agent`
   name the installer links beside it, because the grok CLI ships an `agent` too.
 - **`claude-cli`** runs Claude Code itself (`claude -p`) on the user's claude.ai

@@ -249,6 +249,9 @@ if [[ " \$* " == *" --output-format stream-json "* ]]; then
             echo '{"role":"tool","tool_call_id":"tc_1","content":"file1.py"}'
             echo '{"role":"assistant","content":"$marker: deterministic answer"}'
             exit 0 ;;
+        escaped-answer)
+            printf '{"role":"assistant","content":"quoted: A $\\u200b{cwd} B"}\\n'
+            exit 0 ;;
         empty)
             exit 0 ;;
     esac
@@ -464,7 +467,7 @@ EOF
 # A final - tells codex exec to read the prompt from stdin. Keep a copy so a
 # test can assert what reached the CLI, then hand it back as stdin for the
 # stdin-echo behavior.
-if [[ "${!#}" == "-" ]]; then
+if [[ "${!#}" == "-" && "${COUNCIL_FAKE_BEHAVIOR:-}" != "ignore-stdin" ]]; then
     cat > "${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
     exec < "${COUNCIL_FAKE_STATE_DIR}/stdin.txt"
 fi
@@ -499,6 +502,7 @@ case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
                     printf '\\033[2K\\033[?25l\\033[1m\\033[31mError:\\033[0m cause after the noise\\n' >&2; exit 1 ;;
     binary-error)   printf 'Error: caf\\351 broke\\n' >&2; exit 1 ;;
     sandbox-warning) echo "$marker: deterministic answer" ;;
+    ignore-stdin)   echo "$marker: answered without reading stdin" ;;
     stdin-echo)     echo "$marker: stdin=[\$(cat)]" ;;
     heads-up-note)  printf '%s\\n' "NOTE: The retry loop never backs off, so a 429 storm hammers the API." \\
                         "TAG: You should know" "TOPIC: retry without backoff" "TITLE: Retries without backoff" \\

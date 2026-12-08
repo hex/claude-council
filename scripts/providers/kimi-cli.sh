@@ -92,6 +92,9 @@ if [[ ! "$ARGV_LIMIT" =~ ^[0-9]+$ ]]; then
     echo "Warning: COUNCIL_ARGV_LIMIT must be a plain byte count, got '$ARGV_LIMIT'; using 24000." >&2
     ARGV_LIMIT=24000
 fi
+# Base 10 on purpose: a limit written as 08 would otherwise be read as octal,
+# fail to compare, and leave the whole prompt on argv.
+ARGV_LIMIT=$((10#$ARGV_LIMIT))
 
 PROMPT_ARG="$FULL_PROMPT"
 if [[ ${#FULL_PROMPT} -gt $ARGV_LIMIT ]]; then
@@ -99,11 +102,17 @@ if [[ ${#FULL_PROMPT} -gt $ARGV_LIMIT ]]; then
     SPILL_AGENT="$SPILL_DIR/council-kimi-agent.md"
     # Only the question goes to the file; the system prompt and the verbosity
     # directive stay on argv, so the file adds exactly the untrusted half.
+    # kimi renders an agent file's body as a template: ${cwd}, ${os} and its
+    # other known names are replaced, ${agents_md} and ${skills} among them,
+    # with no escape syntax. A zero-width space after every $ keeps a question's
+    # own ${...} literal; it comes out of the answer again below. sed runs
+    # byte-wise so a question that is not valid UTF-8 passes through unchanged.
+    ZWSP=$(printf '\342\200\213')
     {
         cat "$AGENT_FILE"
-        printf '\n%s\n\n---\n\n%s' \
-            "The question is too long for the prompt, so it follows here, after the line. Answer it." \
-            "$PROMPT"
+        printf '\n%s\n\n---\n\n' \
+            "The question is too long for the prompt, so it follows here, after the line. Answer it."
+        printf '%s' "$PROMPT" | LC_ALL=C sed "s/[\$][{]/\$${ZWSP}{/g"
     } > "$SPILL_AGENT"
     AGENT_FILE="$SPILL_AGENT"
     PROMPT_ARG="${SYSTEM}
@@ -141,6 +150,11 @@ if [[ $rc -eq 0 ]]; then
     if [[ ! "$RESPONSE" =~ [^[:space:]] ]]; then
         echo "Error from kimi CLI: no assistant content in response" >&2
         exit 1
+    fi
+    # An answer that quotes the escaped question carries the zero-width space
+    # too; code copied from the answer must not.
+    if [[ -n "$SPILL_DIR" ]]; then
+        RESPONSE=$(printf '%s\n' "$RESPONSE" | LC_ALL=C sed "s/[\$]${ZWSP}[{]/\${/g")
     fi
     echo "$RESPONSE"
 else

@@ -87,9 +87,12 @@ else
 fi
 seat_enter_scratch || exit 1
 
-# The prompt is the whole of codex's stdin and the pipe closes after it, so the
-# caller's stdin never reaches the CLI and codex never waits on one left open.
-if RESPONSE=$(printf '%s' "$FULL_PROMPT" | run_with_deadline "$COUNCIL_TIMEOUT" codex "${ARGS[@]}" 2>"$ERR_TMP"); then
+# The prompt is the whole of codex's stdin, so the caller's stdin never reaches
+# the CLI and codex never waits on one left open. A here-string rather than a
+# pipe: bash writes it in full before codex starts, so a codex that exits
+# without reading it leaves no writer to fail on a broken pipe, which pipefail
+# would turn into the seat's failure.
+if RESPONSE=$(run_with_deadline "$COUNCIL_TIMEOUT" codex "${ARGS[@]}" 2>"$ERR_TMP" <<< "$FULL_PROMPT"); then
     echo "$RESPONSE"
 else
     rc=$?

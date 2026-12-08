@@ -21,7 +21,7 @@ INLINE_ANSWER_GUARD="IMPORTANT: Respond with your complete answer as plain text 
 # Anti-injection framing for the untrusted half of a prompt. A --file document
 # and, in debate mode, every other member's round-one answer are spliced into
 # the shared prompt, so the same material reaches every provider, but only
-# antigravity and kimi-cli apply this today, and only to a prompt past
+# antigravity applies this on every prompt, and kimi-cli only to a prompt past
 # COUNCIL_ARGV_LIMIT; kimi also enforces the equivalent through its agent file.
 # Extending it to the rest is a live question, not a settled one.
 # Kept here so the wording has one home; prompts/kimi-cli-agent.md states the

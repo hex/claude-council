@@ -197,8 +197,20 @@ teardown() {
     big_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/codex.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
     [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+}
+
+@test "codex.sh: a codex that answers without reading its stdin still succeeds, with nothing on stderr" {
+    # A prompt past the pipe buffer, and a CLI that exits before reading it:
+    # the seat must not fail on a broken pipe of its own making.
+    export COUNCIL_FAKE_BEHAVIOR=ignore-stdin
+    local pf="$BATS_TEST_TMPDIR/prompt.txt"
+    big_prompt 300000 > "$pf"
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/codex.sh" --prompt-file "$pf"
+    [ "$status" -eq 0 ]
+    [[ "$output" == "FAKE-CODEX-RESPONSE: answered without reading stdin" ]]
+    [ -z "$stderr" ]
 }
 
 @test "codex.sh: empty response passes through with exit 0" {
@@ -329,18 +341,21 @@ teardown() {
     big_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/grok-cli.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/grok-prompt.txt")" -gt 300000 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/grok-prompt.txt")" == *"$(cat "$pf")" ]]
     [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
 }
 
 @test "grok-cli.sh: the prompt file survives neither a success nor a failure" {
-    local behavior call prompt_file
+    local behavior expected call prompt_file
     for behavior in valid error; do
         export COUNCIL_FAKE_BEHAVIOR="$behavior"
+        expected=0
+        [[ "$behavior" == error ]] && expected=1
         run "${PROVIDERS_DIR_REAL}/grok-cli.sh" "the user question"
+        [ "$status" -eq "$expected" ] || return 1
         call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
-        prompt_file=$(echo "$call" | jq -r '.args | index("--prompt-file") as $i | .[$i+1]')
-        [[ -n "$prompt_file" && "$prompt_file" != "null" ]] || return 1
+        # -e fails on a null, so a missing flag cannot fall through to args[1]
+        prompt_file=$(echo "$call" | jq -re '.args | index("--prompt-file") as $i | if $i == null then null else .[$i+1] end') || return 1
         [[ ! -e "$prompt_file" ]] || return 1
     done
 }
@@ -540,7 +555,8 @@ $off" ]
 
 # The --agent-file argument of kimi's last call.
 kimi_agent_arg() {
-    tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | jq -r '.args | index("--agent-file") as $i | .[$i+1]'
+    tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" \
+        | jq -re '.args | index("--agent-file") as $i | if $i == null then null else .[$i+1] end'
 }
 
 @test "kimi-cli.sh: a prompt under COUNCIL_ARGV_LIMIT rides -p with the static no-tools agent" {
@@ -588,7 +604,7 @@ kimi_agent_arg() {
     big_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/kimi-agent.md")" -gt 300000 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-agent.md")" == *"$(cat "$pf")" ]]
     [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 2000 ]
 }
 
@@ -601,6 +617,32 @@ kimi_agent_arg() {
     [[ "$(kimi_agent_arg)" == "$TMPDIR"/council-kimi.* ]]
     run find "$TMPDIR" -name 'council-kimi*' -print
     [ -z "$output" ]
+}
+
+@test "kimi-cli.sh: a moved question keeps its own \${...} literal, and the answer gets it back" {
+    # kimi renders an agent file's body as a template, replacing \${cwd},
+    # \${os}, \${agents_md} and its other known names.
+    export COUNCIL_FAKE_BEHAVIOR=escaped-answer COUNCIL_ARGV_LIMIT=100
+    local zwsp question body
+    zwsp=$(printf '\342\200\213')
+    question="$(big_prompt) cd \${cwd} && echo \${os} \$HOME \${agents_md}"
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "$question"
+    [ "$status" -eq 0 ]
+    body=$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-agent.md")
+    [[ "$body" != *'${'* ]]
+    [[ "$body" == *"cd \$${zwsp}{cwd} && echo \$${zwsp}{os} \$HOME \$${zwsp}{agents_md}" ]]
+    # Nothing else in the question changes
+    [[ "${body//$zwsp/}" == *"$question" ]]
+    # The fake quotes the escaped token back; the seat hands on the plain one
+    [ "$output" = 'quoted: A ${cwd} B' ]
+}
+
+@test "kimi-cli.sh: a COUNCIL_ARGV_LIMIT with a leading zero is read in base 10" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=08
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "a question longer than eight characters"
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    [[ "$(kimi_agent_arg)" != */prompts/kimi-cli-agent.md ]]
 }
 
 @test "kimi-cli.sh: a malformed COUNCIL_ARGV_LIMIT warns and still moves the question" {
