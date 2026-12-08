@@ -449,6 +449,7 @@ ollama_status=$(check_cli_provider "ollama" "ollama" list)
 # carry SGR escape bytes that occupy no width, so measuring them would pad every
 # row by a different wrong amount.
 STATUS_NAME_W=14    # fits "OpenRouter 10" and "Antigravity"
+STATUS_SEAT_W=15    # fits "openrouter-10", the name --providers takes
 STATUS_STATE_W=28   # fits the longest states, "Installed, not authenticated" and
                     # "Inference blocked (HTTP 429)"
 
@@ -543,11 +544,14 @@ format_status() {
         plain_detail="fix: ${fix}"; painted_detail="${DIM}fix: ${fix}${RESET}"
     fi
 
-    local name_gap state_gap
+    # The seat column carries the name a user passes to --providers, which the
+    # label does not show: "Codex CLI" answers to codex.
+    local name_gap seat_gap state_gap
     printf -v name_gap  '%*s' "$(( STATUS_NAME_W  > ${#name}        ? STATUS_NAME_W  - ${#name}        : 1 ))" ''
+    printf -v seat_gap  '%*s' "$(( STATUS_SEAT_W  > ${#provider_id} ? STATUS_SEAT_W  - ${#provider_id} : 1 ))" ''
     printf -v state_gap '%*s' "$(( STATUS_STATE_W > ${#plain_state} ? STATUS_STATE_W - ${#plain_state} : 1 ))" ''
 
-    echo -e "  ${swatch}  ${color}${name}${RESET}${name_gap}${icon} ${painted_state}${state_gap}${painted_detail:-}"
+    echo -e "  ${swatch}  ${color}${name}${RESET}${name_gap}${DIM}${provider_id}${RESET}${seat_gap}${icon} ${painted_state}${state_gap}${painted_detail:-}"
 }
 
 # Both counters are initialised before the rows so the router roster, which
