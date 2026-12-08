@@ -184,6 +184,15 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# The list views below promise what a default query would run, and with a
+# pinned roster naming no seat that query fails, so they fail the same way
+# rather than list a seat that cannot answer.
+if [[ "$LIST_DEFAULT" == true || "$LIST_DEFAULT_MODELS" == true || "$LIST_AVAILABLE" == true ]] \
+    && [[ -n "${COUNCIL_PROVIDERS:-}" ]]; then
+    read -ra ROSTER <<< "$(parse_provider_list "$COUNCIL_PROVIDERS")"
+    reject_unknown_providers COUNCIL_PROVIDERS "${ROSTER[@]+"${ROSTER[@]}"}" || exit 1
+fi
+
 # --list-default: machine-readable list of providers that a default query
 # would actually run (post CLI-prefers-API filter). For tooling.
 if [[ "$LIST_DEFAULT" == true ]]; then

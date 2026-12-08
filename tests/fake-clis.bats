@@ -1324,6 +1324,19 @@ Error: unknown provider 'zzzz' in --providers
     [ "$(cat "$SEAT_CALLS")" = "codex" ]
 }
 
+@test "provider roster: the list views fail on an unknown name in COUNCIL_PROVIDERS" {
+    # They promise what a default query would run, and that query would fail.
+    seat_stub_dir codex gemini
+    local view
+    for view in --list-default --list-default-models --list-available; do
+        COUNCIL_PROVIDERS=codexx run_seat_council "$view"
+        [ "$status" -eq 1 ] || { echo "$view exited $status"; return 1; }
+        [ -z "$output" ] || { echo "$view printed: $output"; return 1; }
+        [ "$stderr" = "Error: unknown provider 'codexx' in COUNCIL_PROVIDERS (did you mean 'codex'?)
+  Known providers: codex, gemini" ]
+    done
+}
+
 @test "--list-available reports the same default set as --list-default when a roster is pinned" {
     run bash -c "
         set -euo pipefail
