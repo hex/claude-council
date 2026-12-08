@@ -1261,6 +1261,55 @@ Error: unknown provider 'zzzz' in --providers
     [ ! -s "$SEAT_CALLS" ]
 }
 
+@test "provider roster: an unknown name is matched to the seat it most likely meant" {
+    run --separate-stderr bash -c "
+        set -euo pipefail
+        export PROVIDERS_DIR='${PROVIDERS_DIR_REAL}'
+        source '${PROVIDERS_LIB}'
+        reject_unknown_providers --providers codexx gemni claude gemini-cli
+    "
+    [ "$status" -eq 1 ]
+    [ "${#stderr_lines[@]}" -eq 5 ]
+    [ "${stderr_lines[0]}" = "Error: unknown provider 'codexx' in --providers (did you mean 'codex'?)" ]
+    [ "${stderr_lines[1]}" = "Error: unknown provider 'gemni' in --providers (did you mean 'gemini'?)" ]
+    [ "${stderr_lines[2]}" = "Error: unknown provider 'claude' in --providers (did you mean 'claude-cli'?)" ]
+    [ "${stderr_lines[3]}" = "Error: unknown provider 'gemini-cli' in --providers (did you mean 'gemini'?)" ]
+}
+
+@test "provider roster: known seats are listed by name, and a tie goes to the first" {
+    # The glob lists grok-cli.sh before grok.sh; a reader scans for grok first.
+    # kimi-c is two edits from both kimi and kimi-cli.
+    seat_stub_dir grok-cli grok kimi-cli kimi
+    run_seat_council --providers=kimi-c "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'kimi-c' in --providers (did you mean 'kimi'?)
+  Known providers: grok, grok-cli, kimi, kimi-cli" ]
+}
+
+@test "provider roster: a very long unknown name gets no suggestion and fails promptly" {
+    seat_stub_dir codex
+    local long rc=0 ticks=0 pid
+    long=$(printf 'a%.0s' {1..300})
+    env PROVIDERS_DIR="$SEAT_DIR" bash "${SCRIPTS_DIR}/query-council.sh" --no-cache --no-pane \
+        --no-auto-context --providers="$long" "ping" 2>"${BATS_TEST_TMPDIR}/stderr" &
+    pid=$!
+    # Bounded by ticks rather than by the clock, so a hang fails the test
+    # instead of stalling it: 50 ticks of 0.2s.
+    while kill -0 "$pid" 2>/dev/null; do
+        if (( ticks >= 50 )); then
+            kill "$pid"
+            echo "still running after $ticks ticks"
+            return 1
+        fi
+        ticks=$(( ticks + 1 ))
+        sleep 0.2
+    done
+    wait "$pid" || rc=$?
+    [ "$rc" -eq 1 ]
+    [ "$(cat "${BATS_TEST_TMPDIR}/stderr")" = "Error: unknown provider '$long' in --providers
+  Known providers: codex" ]
+}
+
 @test "--list-available reports the same default set as --list-default when a roster is pinned" {
     run bash -c "
         set -euo pipefail
