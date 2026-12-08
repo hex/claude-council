@@ -1261,6 +1261,16 @@ Error: unknown provider 'zzzz' in --providers
     [ ! -s "$SEAT_CALLS" ]
 }
 
+@test "provider roster: a path-shaped name is not a seat, even one that reaches a seat's script" {
+    seat_stub_dir codex
+    local pathlike="../${SEAT_DIR##*/}/codex"
+    run_seat_council --providers="$pathlike" "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider '$pathlike' in --providers
+  Known providers: codex" ]
+    [ ! -s "$SEAT_CALLS" ]
+}
+
 @test "provider roster: an unknown name is matched to the seat it most likely meant" {
     run --separate-stderr bash -c "
         set -euo pipefail

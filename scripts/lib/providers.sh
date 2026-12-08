@@ -318,15 +318,20 @@ provider_script_path() {
     fi
 }
 
-# True when $1 names a seat: its script is a file under PROVIDERS_DIR. A file,
-# not an executable one: a script present but not runnable still takes its API
-# sibling's fallback at query time. The name-to-script mapping is
-# provider_script_path's, spelled out here so checking a roster costs no
-# subshell per name.
+# True when $1 names a seat: a plain-word name whose script is a file under
+# PROVIDERS_DIR, or a CLI seat with an API sibling. A file, not an executable
+# one, and a sibling even with no script at all: a seat whose script is missing
+# or not runnable still answers through its API sibling at query time. The
+# shape test keeps a path such as ../x/codex from reaching a script. The
+# name-to-script mapping is provider_script_path's, spelled out here so
+# checking a roster costs no subshell per name; only a name with no script
+# pays one, for the sibling lookup.
 provider_known() {
+    [[ "$1" =~ ^[a-z][a-z0-9-]*$ ]] || return 1
     local script="$1"
     router_seat_index "$1" >/dev/null && script=openrouter
-    [[ -f "${PROVIDERS_DIR}/${script}.sh" ]]
+    [[ -f "${PROVIDERS_DIR}/${script}.sh" ]] && return 0
+    [[ -n "$(api_sibling "$1")" ]]
 }
 
 # Sets the variable named $3 to the edit distance between $1 and $2: the
