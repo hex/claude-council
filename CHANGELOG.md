@@ -4,7 +4,7 @@ All notable changes to claude-council are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
-## Unreleased
+## 2026.12.1
 
 ### Security
 - The codex seat and the heads-up check no longer let codex read files outside its working directory. Its read-only sandbox still let the shell print any file by absolute path, and the image viewer and image editor open any image, so text in a `--file` could ask codex to put local files into its answer. Both now start codex with `--disable` for `shell_tool`, `unified_exec`, `view_image` and `image_generation`, and with web search off (`-c web_search="disabled"`), so the same text cannot have codex carry the question to a URL either. Measured on codex-cli 0.174.0: the same requests, a sub-agent's included, now read nothing, and a request to open a web page runs no search. A codex login kept in the system keyring still runs the seat under your own `~/.codex`, where the MCP servers, plugins and apps in your config load and can read files or reach the web; set `cli_auth_credentials_store = "file"` and log in again to isolate it.
