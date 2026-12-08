@@ -181,8 +181,8 @@ Two flavors share the interface:
   `<model> via <sibling> API`. A CLI that times out or fails reports one line,
   `Error from <cli> CLI: …`, built by `cli_failure_message` (lib/cli-stderr.sh):
   the timeout, or the last 500 bytes of the CLI's stderr with colour codes
-  removed. `codex` runs with stdin from `/dev/null`, since `codex exec` reads a
-  stdin that is not a terminal. `cursor-cli` has no sibling: the council has no Cursor API
+  removed. `codex` gets its prompt as its whole stdin, so a
+  stdin the caller left open never reaches it. `cursor-cli` has no sibling: the council has no Cursor API
   seat, so its failure is final. It is gated on `cursor-agent`, not the `agent`
   name the installer links beside it, because the grok CLI ships an `agent` too.
 - **`claude-cli`** runs Claude Code itself (`claude -p`) on the user's claude.ai
@@ -268,9 +268,15 @@ The shared mechanics live in `lib/seat-isolation.sh`:
   agy's projects and copilot's trust list each record state per directory.
   The directory keeps a project's config files (`AGENTS.md`, `CLAUDE.md`,
   `CLAUDE.local.md`, `.cursor/mcp.json` and the like) from loading. It does not
-  limit what a seat can read: codex's read-only sandbox, for one, reads any
-  file by absolute path. A seat enters it with `seat_enter_scratch`, one line
-  in each provider script. `seat_make_root`, which both `seat_enter_scratch`
+  limit what a seat can read: codex's read-only sandbox, for one, lets its
+  shell, image viewer and image editor open any file by absolute path, which is
+  why the codex seat and the heads-up check switch those tools off, web search
+  with them (`CODEX_TOOLS_OFF` in `lib/codex-home.sh`). A codex login kept in
+  the system keyring runs the seat under the user's own `CODEX_HOME`, so the
+  tools above stay off but the MCP servers, plugins and apps in the user's
+  config load, and one of those can still read files or reach the web. A seat
+  enters the directory with `seat_enter_scratch`, one line in each provider
+  script. `seat_make_root`, which both `seat_enter_scratch`
   and `seat_home` call to create the per-user root, refuses a `TMPDIR` whose
   physical path has a `.git` directory or file in the root or any directory
   above it, before it creates the root: opencode takes the whole repository as the
@@ -328,7 +334,7 @@ Per seat:
 | `opencode` | An empty home, `XDG_DATA_HOME` on the real one (`~/.local/share` when unset), where the login and session history live | The `~/.claude` and `~/.agents` config roots, with their skills, agents and `CLAUDE.md`, which the empty config dir leaves in | Nothing of the user's beyond the login |
 | `codex` | A `CODEX_HOME` of its own per run (`lib/codex-home.sh`), removed with the run: the user's model and effort, a link to their `auth.json`, plugins, apps, hooks, memories and skills instructions off | Everything in `~/.codex` beyond those, and the project's `AGENTS.md` and skills | The login. A custom `model_provider` or a `profile`, or no login at all, stops the seat with the reason, as in the heads-up check. A login in the system keyring (`cli_auth_credentials_store` `keyring` or `auto` and no `auth.json`, `keyring_store` in `lib/codex-home.sh`) cannot follow: codex 0.164.0 names the keyring entry after a hash of the `CODEX_HOME` path. An exported `OPENAI_API_KEY` does not change that, since in the seat's own home the key would sign codex in, on API billing, in place of that login. A `CODEX_API_KEY` is another matter: codex 0.164.0's `codex exec` reads it ahead of any stored login (`load_auth` with `enable_codex_api_key_env`), so it bills the key under the user's own home too, as it does for their own `codex exec`. That seat runs under the user's own codex home, as before isolation, and prints a `note: codex: login is in the system keyring ...` line on stderr, which the council shows above the answer and the stop-gate drops. The heads-up check refuses that case and pauses the session, as the Heads-up side-check section says |
 | `claude-cli` | The user's home, `CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1` | The git status block and commit and PR instructions a repository would add | Admin policy and an organisation's server-side instructions, as before |
-| `kimi-cli` | The user's home | A project's `.mcp.json` servers (its agent file already keeps `AGENTS.md`, skills and the directory listing out) | The hooks in `~/.kimi-code/config.toml`, which also holds the login |
+| `kimi-cli` | The user's home, and a `KIMI_CODE_HOME` of its own per run, removed with the run, holding links to the user's `config.toml`, `credentials`, `device_id` and `region` (from `KIMI_CODE_HOME` when set, else `~/.kimi-code`); on Windows, where a link can come out as a copy and strand a refreshed token, the user's kimi home | A project's `.mcp.json` servers (its agent file already keeps `AGENTS.md`, skills and the directory listing out); the session kimi saves for every run, prompt included, under its home (kimi 2.9.0 has no command to delete one), except on Windows | The hooks in `~/.kimi-code/config.toml`, which also holds the login |
 | `copilot-cli` | The user's home | The project's skills, hooks and `.github` files | Skills under `~/.copilot` and `~/.agents`, and servers in the user's `mcp-config.json` (started, never handed to the model) |
 
 Environment-based configuration:
@@ -577,7 +583,7 @@ typed or submitted by cs/cs-rotate, only typed ones shown; a
 transcript with none is kind skipped: nobody
 to warn, no seat asked, nothing leaves the machine) ->
 prompts/heads-up.md ->
-the one seat (codex: codex exec --output-schema from the run dir,
+the one seat (codex: codex exec --output-schema with CODEX_TOOLS_OFF, from the run dir,
 under a CODEX_HOME there holding the model, the effort and a link
 to the user's auth.json when there is one, gated on turn.completed; others: providers/<seat>.sh, first-line NONE or
 NOTE:, TAG:, TOPIC:, TITLE: and POINT: lines) -> result.json
@@ -1053,6 +1059,8 @@ claude-council/
 │   ├── shards/                  # Which bats files each Windows CI shard runs
 │   ├── test_helper.bash         # Shared test utilities
 │   ├── e2e/                     # Run by hand, not by run_tests.sh; each script has a recorded passing run
+│   │   ├── codex-file-reads-e2e.sh  # The codex seat against the real, logged-in codex: canary files outside its directory and a web request, its tools on and then off
+│   │   ├── codex-file-reads-e2e.expected.txt
 │   │   ├── extension-e2e.sh     # The Desktop extension's server against the real provider APIs, with the keys in your environment
 │   │   ├── heads-up-e2e.sh      # The heads-up side-check in a real Claude Code, driven through tmux, with the fake codex as the seat
 │   │   ├── heads-up-e2e.expected.txt
@@ -1147,7 +1155,7 @@ claude-council/
 | `OLLAMA_MODEL` | (unset) | Local model id; when unset, whichever model `ollama list` shows first |
 | `OLLAMA_HOST` | http://localhost:11434 | Ollama server, following Ollama's own convention |
 | `COUNCIL_PROVIDERS` | (unset) | Comma-separated roster queried by default, ahead of discovery; `--providers` still wins per call |
-| `COUNCIL_ARGV_LIMIT` | 24000 | Prompt length past which `antigravity` writes the question to a file and points `agy` at it, since Windows caps a command line at 32k |
+| `COUNCIL_ARGV_LIMIT` | 24000 | Prompt length past which `antigravity` writes the question to a file and points `agy` at it, and `kimi-cli` moves the question into a per-run copy of its no-tools agent file (kimi's system prompt), since Windows caps a command line at 32k and Linux one argument at 128 KiB |
 | `COUNCIL_MAX_TOKENS` | 2048 | Max response tokens (`ollama` uses a 4096 base) |
 | `COUNCIL_MAX_RETRIES` | 3 | Retry attempts |
 | `COUNCIL_RETRY_DELAY` | 1 | Initial retry delay (s) |

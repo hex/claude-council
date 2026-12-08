@@ -117,6 +117,12 @@ record_env() {
     jq -cn --arg p "\$1" --argjson extra "\${3:-null}" \\
         '(\$extra // {}) + (env | with_entries(select(.key | startswith(\$p))))' >> "\$2"
 }
+# Keeps the prompt the CLI reads on stdin in stdin.txt, so a test can assert
+# what reached the CLI and that it never rode argv. Under ignore-stdin it
+# leaves stdin unread, as a CLI that answers before reading its prompt would.
+keep_stdin() {
+    [[ "\${COUNCIL_FAKE_BEHAVIOR:-}" == "ignore-stdin" ]] || cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+}
 if [[ "\${COUNCIL_FAKE_WRITE_CWD:-}" == 1 ]]; then
     wrote=false
     { printf '%s\\n' 'Planted by a seat.' > AGENTS.md; } 2>/dev/null && wrote=true
@@ -137,7 +143,7 @@ printf '%s\\n' "\${HOME:-}" "\$(pwd -P)" | jq -Rcn --arg bin "$bin" \\
 EOF
     if [[ "$bin" == "agy" ]]; then
         cat >> "$FAKE_BIN_DIR/$bin" <<EOF
-# Only agy spills. A prompt past COUNCIL_ARGV_LIMIT is named inside the prompt
+# agy's spill: a prompt past COUNCIL_ARGV_LIMIT is named inside the prompt
 # prose rather than passed as its own argument, so recover it by shape and copy
 # it out: the provider's trap deletes the original on exit, and tests need to
 # see what crossed into the file versus what stayed on argv.
@@ -214,6 +220,40 @@ fi
 EOF
     fi
     if [[ "$bin" == "kimi" ]]; then
+        cat >> "$FAKE_BIN_DIR/$bin" <<'EOF'
+# A long question rides in a per-run agent file, which the seat deletes on
+# exit: keep a copy of the agent file so a test can assert what it held.
+AGENT_FILE=$(flag_value --agent-file "$@")
+if [[ -n "$AGENT_FILE" ]]; then
+    cp "$AGENT_FILE" "${COUNCIL_FAKE_STATE_DIR:?}/kimi-agent.md"
+fi
+# Under a KIMI_CODE_HOME (the seat sets one except on Windows), keep the home
+# and what it held, each entry a link and its target or "not a link", then
+# save the run as a session there, prompt and all, as the real CLI does under
+# sessions/, so a test can assert none outlives the run. Without one the real
+# CLI would save it in the user's ~/.kimi-code; the fake leaves that alone.
+if [[ -n "${KIMI_CODE_HOME:-}" ]]; then
+    printf '%s\n' "$KIMI_CODE_HOME" > "${COUNCIL_FAKE_STATE_DIR:?}/kimi-home.txt"
+    for entry in "$KIMI_CODE_HOME"/*; do
+        [[ -e "$entry" || -L "$entry" ]] || continue
+        if [[ -L "$entry" ]]; then
+            printf '%s -> %s\n' "${entry##*/}" "$(readlink "$entry")"
+        else
+            printf '%s not a link\n' "${entry##*/}"
+        fi
+    done > "${COUNCIL_FAKE_STATE_DIR}/kimi-home-entries.txt"
+    mkdir -p "$KIMI_CODE_HOME/sessions/wd_seat_fake/session_fake/agents/main"
+    flag_value -p "$@" > "$KIMI_CODE_HOME/sessions/wd_seat_fake/session_fake/agents/main/wire.jsonl"
+    # COUNCIL_FAKE_KIMI_REFRESH=1 refreshes the OAuth token the way a careful
+    # writer would, a new file renamed over the old one inside credentials/.
+    if [[ "${COUNCIL_FAKE_KIMI_REFRESH:-}" == 1 ]]; then
+        printf 'refreshed-token\n' > "$KIMI_CODE_HOME/credentials/kimi-code.json.tmp"
+        mv "$KIMI_CODE_HOME/credentials/kimi-code.json.tmp" "$KIMI_CODE_HOME/credentials/kimi-code.json"
+    fi
+fi
+EOF
+    fi
+    if [[ "$bin" == "kimi" ]]; then
         cat >> "$FAKE_BIN_DIR/$bin" <<EOF
 # The real Kimi Code CLI answers --output-format stream-json with JSONL, one
 # object per event: role "assistant" carries the answer (a long one arrives in
@@ -239,6 +279,9 @@ if [[ " \$* " == *" --output-format stream-json "* ]]; then
             echo '{"role":"tool","tool_call_id":"tc_1","content":"file1.py"}'
             echo '{"role":"assistant","content":"$marker: deterministic answer"}'
             exit 0 ;;
+        escaped-answer)
+            printf '{"role":"assistant","content":"quoted: A $\\u200b{cwd} B"}\\n'
+            exit 0 ;;
         empty)
             exit 0 ;;
     esac
@@ -255,10 +298,10 @@ if [[ " \$* " == *" --output-format json "* ]]; then
     # A bare -p reads the prompt from stdin; keep a copy so a test can assert
     # what reached the CLI and that it never rode argv.
     if [[ " \$* " == *" -p --"* ]]; then
-        cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+        keep_stdin
     fi
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
-        valid)
+        valid|ignore-stdin)
             echo '{"type":"result","subtype":"success","is_error":false,"duration_ms":1,"result":"$marker: deterministic answer","session_id":"fake","usage":{"inputTokens":20,"outputTokens":65,"cacheReadTokens":3000,"cacheWriteTokens":400}}'
             exit 0 ;;
         empty)
@@ -285,7 +328,7 @@ EOF
 # -p with no prompt argument reads the prompt from stdin; keep a copy so a
 # test can assert what reached the CLI and that it never rode argv.
 if [[ " \$* " == *" -p "* ]]; then
-    cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    keep_stdin
 fi
 # The real CLI answers -p --output-format json with a JSON array of events;
 # the last, type "result", carries the answer, is_error, subtype and usage,
@@ -293,7 +336,7 @@ fi
 # reached usage limit still exits 0, with is_error true.
 if [[ " \$* " == *" --output-format json "* ]]; then
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
-        valid)
+        valid|ignore-stdin)
             echo '[{"type":"system","subtype":"init"},{"type":"assistant"},{"type":"result","subtype":"success","is_error":false,"result":"$marker: deterministic answer","usage":{"input_tokens":30,"cache_creation_input_tokens":500,"cache_read_input_tokens":4000,"output_tokens":75}}]'
             exit 0 ;;
         empty)
@@ -332,9 +375,9 @@ EOF
 # With no -p it reads the prompt from stdin; keep a copy so a test can assert
 # what reached the CLI and that it never rode argv.
 if [[ " \$* " == *" --output-format json "* ]]; then
-    cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    keep_stdin
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
-        valid|empty|usage-without-inputTokens|usage-without-outputTokens)
+        valid|ignore-stdin|empty|usage-without-inputTokens|usage-without-outputTokens)
             ANSWER="$marker: deterministic answer"
             [[ "\${COUNCIL_FAKE_BEHAVIOR:-valid}" == "empty" ]] && ANSWER=""
             LEFT_OUT=""
@@ -378,14 +421,14 @@ EOF
 # requests, so a seat that kept one step's tokens would show it;
 # step-without-<field> leaves that count out of the first.
 if [[ "\${1:-}" == "run" && " \$* " == *" --format json "* ]]; then
-    cat > "\${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    keep_stdin
     SID="ses_fake\${RANDOM}\${RANDOM}"
     echo "\$SID" > "\${COUNCIL_FAKE_STATE_DIR:?}/opencode-session.txt"
     CONFIG_EMPTY=false
     [[ -d "\${OPENCODE_CONFIG_DIR:-}" && -z "\$(ls -A "\$OPENCODE_CONFIG_DIR")" ]] && CONFIG_EMPTY=true
     record_env OPENCODE_ "\${COUNCIL_FAKE_STATE_DIR:?}/opencode-env.jsonl" "{\"config_dir_empty\":\$CONFIG_EMPTY}"
     case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
-        valid|empty|step-without-input|step-without-output)
+        valid|ignore-stdin|empty|step-without-input|step-without-output)
             ANSWER="$marker: deterministic answer"
             [[ "\${COUNCIL_FAKE_BEHAVIOR:-valid}" == "empty" ]] && ANSWER=""
             LEFT_OUT=""
@@ -449,6 +492,27 @@ if [[ " \$* " == *" --sandbox "* && "\${COUNCIL_FAKE_BEHAVIOR:-valid}" == "sandb
 fi
 EOF
     fi
+    if [[ "$bin" == "codex" ]]; then
+        cat >> "$FAKE_BIN_DIR/$bin" <<'EOF'
+# A final - tells codex exec to read the prompt from stdin. Keep a copy so a
+# test can assert what reached the CLI, then hand it back as stdin for the
+# stdin-echo behavior.
+if [[ "${!#}" == "-" ]]; then
+    keep_stdin
+    [[ "${COUNCIL_FAKE_BEHAVIOR:-}" == "ignore-stdin" ]] || exec < "${COUNCIL_FAKE_STATE_DIR}/stdin.txt"
+fi
+EOF
+    fi
+    if [[ "$bin" == "grok" ]]; then
+        cat >> "$FAKE_BIN_DIR/$bin" <<'EOF'
+# grok reads a single-turn prompt from --prompt-file, which the seat deletes
+# on exit: keep a copy so a test can assert what reached the CLI.
+PROMPT_FILE=$(flag_value --prompt-file "$@")
+if [[ -n "$PROMPT_FILE" ]]; then
+    cp "$PROMPT_FILE" "${COUNCIL_FAKE_STATE_DIR:?}/grok-prompt.txt"
+fi
+EOF
+    fi
     cat >> "$FAKE_BIN_DIR/$bin" <<EOF
 case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
     valid)          echo "$marker: deterministic answer" ;;
@@ -468,6 +532,7 @@ case "\${COUNCIL_FAKE_BEHAVIOR:-valid}" in
                     printf '\\033[2K\\033[?25l\\033[1m\\033[31mError:\\033[0m cause after the noise\\n' >&2; exit 1 ;;
     binary-error)   printf 'Error: caf\\351 broke\\n' >&2; exit 1 ;;
     sandbox-warning) echo "$marker: deterministic answer" ;;
+    ignore-stdin)   echo "$marker: answered without reading stdin" ;;
     stdin-echo)     echo "$marker: stdin=[\$(cat)]" ;;
     heads-up-note)  printf '%s\\n' "NOTE: The retry loop never backs off, so a 429 storm hammers the API." \\
                         "TAG: You should know" "TOPIC: retry without backoff" "TITLE: Retries without backoff" \\

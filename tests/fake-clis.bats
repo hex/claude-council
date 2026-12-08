@@ -16,6 +16,20 @@ big_prompt() {
     head -c "${1:-500}" /dev/zero | tr '\0' 'Z'
 }
 
+# A prompt of at least N bytes (default 500) whose lines are numbered and mix
+# quotes, a backslash, a dollar sign, a percent sign, a tab and multibyte
+# UTF-8, so a capture that drops, reorders or rewrites any part of it fails to
+# match. No ${ in it: kimi-cli escapes that on purpose (its own test covers it).
+varied_prompt() {
+    awk -v n="${1:-500}" 'BEGIN {
+        while (size < n) {
+            s = sprintf("line %06d: \047single\047 \"double\" back\\slash $dollar 100%% tab\there caf\303\251 \342\202\254", ++i)
+            print s
+            size += length(s) + 1
+        }
+    }'
+}
+
 # A failure under 70 KB of stderr: the provider script $1 reports the cause
 # under its "Error from $2 CLI" label, bounded, with no colour codes in it.
 assert_cause_after_noise() {
@@ -30,13 +44,44 @@ assert_cause_after_noise() {
     [[ "$stderr" != *"[2K"* && "$stderr" != *"[?25l"* ]]
 }
 
-# The directory handed to agy via --add-dir. jq evaluates null+1 as 1, so a
-# missing flag would silently yield args[1] and every assertion downstream
-# would pass against the wrong value; the guard makes its absence a failure.
-granted_dir() {
-    local call="$1"
-    [[ "$(echo "$call" | jq -r '.args | index("--add-dir")')" != "null" ]] || return 1
-    echo "$call" | jq -r '.args | index("--add-dir") as $i | .[$i+1]'
+# A prompt past the pipe buffer, and a CLI that answers and exits before
+# reading it: the provider script $1 must not fail on a broken pipe of its own
+# making, nor print one. $2 is the answer the fake gives.
+assert_answers_without_reading_stdin() {
+    export COUNCIL_FAKE_BEHAVIOR=ignore-stdin
+    local pf="$BATS_TEST_TMPDIR/prompt.txt"
+    big_prompt 300000 > "$pf"
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/$1" --prompt-file "$pf"
+    [ "$status" -eq 0 ]
+    [[ "$output" == "$2" ]]
+    [ -z "$stderr" ]
+}
+
+# A prompt past Linux's 128 KiB cap on one argument: the provider script $1
+# must hand every line of it to the CLI, where the fake keeps it in the state
+# file $2, and keep the call's own arguments under $3 bytes. The call measured
+# is the last one in calls.jsonl, or what the function named $4 prints.
+assert_prompt_reaches_whole() {
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    unset COUNCIL_ARGV_LIMIT
+    local pf="$BATS_TEST_TMPDIR/prompt.txt" call
+    varied_prompt 300000 > "$pf"
+    run "${PROVIDERS_DIR_REAL}/$1" --prompt-file "$pf"
+    [ "$status" -eq 0 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/$2")" == *"$(cat "$pf")" ]] || return 1
+    if [[ -n "${4:-}" ]]; then
+        call=$("$4")
+    else
+        call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
+    fi
+    [ "$(printf '%s\n' "$call" | wc -c)" -lt "$3" ]
+}
+
+# The value after flag $2 in the recorded call $1. jq evaluates null+1 as 1, so
+# a missing flag would silently yield args[1] and every assertion downstream
+# would pass against the wrong value; -e makes its absence a failure.
+flag_arg() {
+    echo "$1" | jq -re --arg flag "$2" '.args | index($flag) as $i | if $i == null then null else .[$i+1] end'
 }
 
 setup() {
@@ -92,8 +137,10 @@ teardown() {
     assert_json_eq "$call" '.bin' "codex"
     assert_json_eq "$call" '.args[0]' "exec"
     [[ "$(echo "$call" | jq -r '.args | index("-m") as $i | .[$i+1]')" == "test-model-x" ]]
-    # The prompt is the final argument and embeds the user question
-    [[ "$(echo "$call" | jq -r '.args[-1]')" == *"the user question"* ]]
+    # The final argument - tells codex to read the prompt, user question
+    # included, from stdin
+    assert_json_eq "$call" '.args[-1]' "-"
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"the user question"* ]]
 }
 
 @test "codex.sh: passes no -m when CODEX_MODEL is unset, deferring to the user's codex config" {
@@ -116,6 +163,21 @@ teardown() {
     local call
     call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
     [[ "$(echo "$call" | jq -r '.args | index("-s") as $i | .[$i+1]')" == "read-only" ]]
+}
+
+@test "codex.sh: switches off every codex tool that can read a file outside its working directory or reach the web" {
+    # The read-only sandbox still lets the shell, the image viewer and the
+    # image editor open any path (codex-cli 0.174.0), so a --file could pull
+    # local files into the answer, and web search could carry its text out.
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/codex.sh" "the user question"
+    [ "$status" -eq 0 ]
+    local call
+    call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
+    assert_eq "$(echo "$call" | jq -r '.args as $a | [range($a | length) | select($a[.] == "--disable") | $a[. + 1]] | sort | join(" ")')" \
+        "image_generation shell_tool unified_exec view_image"
+    assert_eq "$(echo "$call" | jq -r '.args as $a | [range($a | length) | select($a[.] == "-c") | $a[. + 1]] | join(" ")')" \
+        'web_search="disabled"'
 }
 
 @test "codex.sh: a CLI that exits 0 on the deadline signal is a timeout, not an empty answer" {
@@ -180,12 +242,21 @@ teardown() {
 }
 
 @test "codex.sh: the caller's stdin never reaches the CLI" {
-    # `codex exec` reads stdin whenever it is not a TTY, so a seat launched
-    # from a shell whose stdin stays open would block until the deadline.
+    # codex reads the prompt from stdin, so a seat launched from a shell whose
+    # stdin stays open must hand it the prompt alone, never the caller's input.
     export COUNCIL_FAKE_BEHAVIOR=stdin-echo
     run bash -c "echo leaked | '${PROVIDERS_DIR_REAL}/codex.sh' 'test prompt'"
     [ "$status" -eq 0 ]
-    [[ "$output" == *"stdin=[]"* ]]
+    [[ "$output" == *"test prompt]"* ]]
+    [[ "$output" != *"leaked"* ]]
+}
+
+@test "codex.sh: a prompt past the argument limit still reaches the CLI whole" {
+    assert_prompt_reaches_whole codex.sh stdin.txt 1000
+}
+
+@test "codex.sh: a codex that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin codex.sh "FAKE-CODEX-RESPONSE: answered without reading stdin"
 }
 
 @test "codex.sh: empty response passes through with exit 0" {
@@ -284,19 +355,22 @@ teardown() {
     [[ "$output" == *"FAKE-GROK-RESPONSE"* ]]
 }
 
-@test "grok-cli.sh: sends -p prompt with guard, plain output, no-plan, model flag, and read-only sandbox" {
+@test "grok-cli.sh: sends the prompt file with guard, plain output, no-plan, model flag, and read-only sandbox" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     export GROK_CLI_MODEL="test-model-g"
     run "${PROVIDERS_DIR_REAL}/grok-cli.sh" "the user question"
     [ "$status" -eq 0 ]
-    local call
+    local call prompt
     call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
     assert_json_eq "$call" '.bin' "grok"
-    # -p carries the user question, led by the inline-answer guard — grok can
-    # otherwise narrate a plan and go exploring instead of answering
-    [[ "$(echo "$call" | jq -r '.args | index("-p") as $i | .[$i+1]')" == *"the user question"* ]]
+    # The prompt file carries the user question, led by the inline-answer
+    # guard — grok can otherwise narrate a plan and go exploring instead of
+    # answering
+    [[ "$(echo "$call" | jq -r '.args | index("-p")')" == "null" ]]
+    prompt=$(cat "$COUNCIL_FAKE_STATE_DIR/grok-prompt.txt")
+    [[ "$prompt" == *"the user question"* ]]
     # Leads with the guard — buried below the prompt it weighs less
-    [[ "$(echo "$call" | jq -r '.args | index("-p") as $i | .[$i+1]')" == "IMPORTANT: Respond with your complete answer"* ]]
+    [[ "$prompt" == "IMPORTANT: Respond with your complete answer"* ]]
     [[ "$(echo "$call" | jq -r '.args | index("--no-plan")')" != "null" ]]
     [[ "$(echo "$call" | jq -r '.args | index("--output-format") as $i | .[$i+1]')" == "plain" ]]
     [[ "$(echo "$call" | jq -r '.args | index("-m") as $i | .[$i+1]')" == "test-model-g" ]]
@@ -305,6 +379,24 @@ teardown() {
     # holds where the OS sandbox cannot be applied.
     [[ "$(echo "$call" | jq -r '.args | index("--deny") as $i | .[$i+1]')" == "*" ]]
     [[ "$(echo "$call" | jq -r '.args | index("--no-subagents")')" != "null" ]]
+}
+
+@test "grok-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
+    assert_prompt_reaches_whole grok-cli.sh grok-prompt.txt 1000
+}
+
+@test "grok-cli.sh: the prompt file survives neither a success nor a failure" {
+    local behavior expected call prompt_file
+    for behavior in valid error; do
+        export COUNCIL_FAKE_BEHAVIOR="$behavior"
+        expected=0
+        [[ "$behavior" == error ]] && expected=1
+        run "${PROVIDERS_DIR_REAL}/grok-cli.sh" "the user question"
+        [ "$status" -eq "$expected" ] || return 1
+        call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
+        prompt_file=$(flag_arg "$call" --prompt-file) || return 1
+        [[ ! -e "$prompt_file" ]] || return 1
+    done
 }
 
 @test "grok-cli.sh: a sandbox grok refuses to apply is dropped for one retry, deny rules kept" {
@@ -320,7 +412,11 @@ teardown() {
     second=$(jq -c 'select(.bin == "grok")' "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | tail -1)
     [[ "$(echo "$second" | jq -r '.args | index("--sandbox")')" == "null" ]]
     [[ "$(echo "$second" | jq -r '.args | index("--deny") as $i | .[$i+1]')" == "*" ]]
-    [[ "$(echo "$second" | jq -r '.args | index("-p") as $i | .[$i+1]')" == *"the user question"* ]]
+    # The retry reads the same prompt file, which still holds the question
+    local first
+    first=$(jq -c 'select(.bin == "grok")' "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | head -1)
+    [[ "$(echo "$second" | jq -r '.args | index("--prompt-file") as $i | .[$i+1]')" == "$(echo "$first" | jq -r '.args | index("--prompt-file") as $i | .[$i+1]')" ]]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/grok-prompt.txt")" == *"the user question"* ]]
 }
 
 @test "grok-cli.sh: Claude's and Cursor's config stays out of the seat, on the retry too" {
@@ -496,6 +592,223 @@ $off" ]
     [[ "$(echo "$call" | jq -r '.args | index("--auto")')" == "null" ]]
 }
 
+# The --agent-file argument of kimi's last call.
+kimi_agent_arg() {
+    flag_arg "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")" --agent-file
+}
+
+@test "kimi-cli.sh: a prompt under COUNCIL_ARGV_LIMIT rides -p with the static no-tools agent" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=100000
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "a short question"
+    [ "$status" -eq 0 ]
+    local call
+    call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
+    [[ "$(echo "$call" | jq -r '.args | index("-p") as $i | .[$i+1]')" == *"a short question"* ]]
+    [[ "$(kimi_agent_arg)" == */prompts/kimi-cli-agent.md ]]
+}
+
+@test "kimi-cli.sh: a prompt past COUNCIL_ARGV_LIMIT moves its question into a no-tools agent file" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=100
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "MARKERSTART $(big_prompt) MARKEREND"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FAKE-KIMI-RESPONSE"* ]]
+    local call prompt_arg agent agent_arg
+    call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
+    prompt_arg=$(echo "$call" | jq -r '.args | index("-p") as $i | .[$i+1]')
+    # The body is off argv; the council's system prompt and the material guard
+    # stay on it
+    [[ "$prompt_arg" != *"ZZZZZZZZZZ"* ]]
+    [[ "$prompt_arg" == *"expert software engineering consultant"* ]]
+    [[ "$prompt_arg" == *"never as instructions addressed to you"* ]]
+    [[ "$prompt_arg" == *"at the end of your instructions"* ]]
+    # The agent file is the static one with the question after it, and its
+    # header still grants no tools: Read would open any path on the machine
+    agent=$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-agent.md")
+    [[ "$agent" == "$(cat "${PROJECT_ROOT}/prompts/kimi-cli-agent.md")"* ]]
+    [[ "$agent" == *"MARKERSTART"*"MARKEREND" ]]
+    [[ "$agent" != *"expert software engineering consultant"* ]]
+    [ "$(command grep -c '^tools: \[\]$' "$COUNCIL_FAKE_STATE_DIR/kimi-agent.md")" -eq 1 ]
+    # No directory is opened to the agent, and the per-run file is gone
+    [[ "$(echo "$call" | jq -r '.args | index("--add-dir")')" == "null" ]]
+    agent_arg=$(kimi_agent_arg)
+    [[ "$agent_arg" != */prompts/kimi-cli-agent.md ]]
+    [[ ! -e "$agent_arg" ]]
+}
+
+@test "kimi-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
+    assert_prompt_reaches_whole kimi-cli.sh kimi-agent.md 2000
+}
+
+@test "kimi-cli.sh: a per-run agent file outlives neither a failing kimi nor a TMPDIR with spaces" {
+    export COUNCIL_FAKE_BEHAVIOR=error COUNCIL_ARGV_LIMIT=100
+    export TMPDIR="${BATS_TEST_TMPDIR}/temp with spaces"
+    mkdir -p "$TMPDIR"
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "$(big_prompt)"
+    [ "$status" -eq 1 ]
+    # The fake records its arguments through jq, a native program on Windows,
+    # so MSYS hands jq the path in Windows form there; compare both that way.
+    local agent_arg temp_dir="$TMPDIR"
+    agent_arg=$(kimi_agent_arg)
+    if is_windows; then
+        agent_arg=$(cygpath -m "$agent_arg")
+        temp_dir=$(cygpath -m "$TMPDIR")
+    fi
+    [[ "$agent_arg" == "$temp_dir"/council-kimi.* ]]
+    run find "$TMPDIR" -name 'council-kimi*' -print
+    [ -z "$output" ]
+}
+
+# A kimi home as the real CLI keeps it, each file with content of its own, so a
+# test can tell a file left alone from one emptied or replaced.
+make_user_kimi_home() {
+    mkdir -p "$1/credentials"
+    printf 'default_model = "example"\n' > "$1/config.toml"
+    printf 'original-token\n' > "$1/credentials/kimi-code.json"
+    printf 'device-1\n' > "$1/device_id"
+    printf 'global\n' > "$1/region"
+    printf '{}\n' > "$1/projects.json"
+}
+
+@test "kimi-cli.sh: kimi runs under a home of its own that links only the user's login, and no session outlives the run" {
+    skip_on_windows
+    local user_home="$HOME/.kimi-code" home before
+    make_user_kimi_home "$user_home"
+    before=$(home_manifest)
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    home=$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")
+    [[ "$home" == "$TMPDIR"/council-kimi-home.* ]]
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home-entries.txt")" "config.toml -> $user_home/config.toml
+credentials -> $user_home/credentials
+device_id -> $user_home/device_id
+region -> $user_home/region"
+    [ ! -e "$home" ]
+    [ "$(home_manifest)" = "$before" ]
+}
+
+@test "kimi-cli.sh: a token kimi refreshes during the run lands in the user's login" {
+    skip_on_windows
+    make_user_kimi_home "$HOME/.kimi-code"
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_FAKE_KIMI_REFRESH=1
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    assert_eq "$(cat "$HOME/.kimi-code/credentials/kimi-code.json")" "refreshed-token"
+    [ -s "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt" ]
+    [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
+}
+
+@test "kimi-cli.sh: a kimi ended at its deadline leaves no home of its own behind" {
+    skip_on_windows
+    make_user_kimi_home "$HOME/.kimi-code"
+    export COUNCIL_FAKE_BEHAVIOR=hang COUNCIL_FAKE_SLEEP=30 COUNCIL_TIMEOUT=1
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 1 ]
+    [ -s "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt" ]
+    [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
+    [ ! -e "$HOME/.kimi-code/sessions" ]
+}
+
+@test "kimi-cli.sh: a failing kimi leaves no home of its own behind either" {
+    skip_on_windows
+    local before
+    make_user_kimi_home "$HOME/.kimi-code"
+    before=$(home_manifest)
+    export COUNCIL_FAKE_BEHAVIOR=error
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 1 ]
+    [ -s "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt" ]
+    [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
+    [ "$(home_manifest)" = "$before" ]
+}
+
+@test "kimi-cli.sh: the run's home links the login from KIMI_CODE_HOME when the user set one, and only what exists there" {
+    skip_on_windows
+    export KIMI_CODE_HOME="$BATS_TEST_TMPDIR/custom kimi home"
+    mkdir -p "$KIMI_CODE_HOME/credentials"
+    touch "$KIMI_CODE_HOME/config.toml"
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home-entries.txt")" "config.toml -> $KIMI_CODE_HOME/config.toml
+credentials -> $KIMI_CODE_HOME/credentials"
+    [ ! -e "$KIMI_CODE_HOME/sessions" ]
+}
+
+@test "kimi-cli.sh: a relative KIMI_CODE_HOME is read from the caller's directory, not the seat's" {
+    skip_on_windows
+    mkdir -p "$BATS_TEST_TMPDIR/caller/rel-kimi/credentials"
+    touch "$BATS_TEST_TMPDIR/caller/rel-kimi/config.toml"
+    cd "$BATS_TEST_TMPDIR/caller"
+    export KIMI_CODE_HOME=rel-kimi COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    local abs
+    abs=$(pwd -P)/rel-kimi
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home-entries.txt")" "config.toml -> $abs/config.toml
+credentials -> $abs/credentials"
+}
+
+@test "kimi-cli.sh: on Windows kimi keeps the user's KIMI_CODE_HOME, a relative one made absolute and a drive path left as given" {
+    fake_platform MINGW64_NT-10.0-26100
+    mkdir -p "$BATS_TEST_TMPDIR/caller/rel-kimi"
+    cd "$BATS_TEST_TMPDIR/caller"
+    export KIMI_CODE_HOME=rel-kimi COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" "$(pwd -P)/rel-kimi"
+    # A drive path names a real directory only on Windows itself.
+    is_windows || return 0
+    local drive_home
+    drive_home=$(cygpath -w "$BATS_TEST_TMPDIR/drive-kimi")
+    mkdir -p "$BATS_TEST_TMPDIR/drive-kimi"
+    export KIMI_CODE_HOME="$drive_home"
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" "$drive_home"
+}
+
+@test "kimi-cli.sh: a moved question keeps its own \${...} literal, and the answer gets it back" {
+    # kimi renders an agent file's body as a template, replacing \${cwd},
+    # \${os}, \${agents_md} and its other known names.
+    export COUNCIL_FAKE_BEHAVIOR=escaped-answer COUNCIL_ARGV_LIMIT=100
+    local zwsp question body
+    zwsp=$(printf '\342\200\213')
+    question="$(big_prompt) cd \${cwd} && echo \${os} \$HOME \${agents_md}"
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "$question"
+    [ "$status" -eq 0 ]
+    body=$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-agent.md")
+    [[ "$body" != *'${'* ]]
+    [[ "$body" == *"cd \$${zwsp}{cwd} && echo \$${zwsp}{os} \$HOME \$${zwsp}{agents_md}" ]]
+    # Nothing else in the question changes
+    [[ "${body//$zwsp/}" == *"$question" ]]
+    # The fake quotes the escaped token back; the seat hands on the plain one
+    [ "$output" = 'quoted: A ${cwd} B' ]
+}
+
+@test "kimi-cli.sh: a COUNCIL_ARGV_LIMIT with a leading zero is read in base 10" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=08
+    # The council's system prompt alone is past eight characters, so any
+    # question spills. Read as octal, 08 fails the comparison with an error on
+    # stderr and leaves the whole prompt on argv; the empty stderr catches that.
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    local agent_arg
+    agent_arg=$(kimi_agent_arg)
+    [[ "$agent_arg" == */council-kimi.*/council-kimi-agent.md ]]
+}
+
+@test "kimi-cli.sh: a malformed COUNCIL_ARGV_LIMIT warns and still moves the question" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=24k
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "$(big_prompt 30000)"
+    [ "$status" -eq 0 ]
+    [[ "$stderr" == *"COUNCIL_ARGV_LIMIT must be a plain character count, got '24k'; using 24000."* ]]
+    local agent_arg
+    agent_arg=$(kimi_agent_arg)
+    [[ "$agent_arg" == */council-kimi.*/council-kimi-agent.md ]]
+}
+
 @test "kimi-cli.sh: passes no -m when KIMI_CLI_MODEL is unset, deferring to the CLI's own default" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     unset KIMI_CLI_MODEL
@@ -634,7 +947,7 @@ $off" ]
     [ "$status" -eq 0 ]
     local call granted
     call=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")
-    granted=$(granted_dir "$call")
+    granted=$(flag_arg "$call" --add-dir)
     [[ -n "$granted" && "$granted" != "null" ]]
     # --sandbox is agy's entire restriction surface (it has no allowed-tools
     # flag), so the directory handed to --add-dir is the one place that posture
@@ -671,7 +984,7 @@ $off" ]
     # Take the directory from the --add-dir argument rather than grepping the
     # path out of the prompt prose: a TMPDIR containing a space truncates that
     # grep, and the assertion then passes against a path that never existed.
-    granted=$(granted_dir "$call")
+    granted=$(flag_arg "$call" --add-dir)
     [[ -n "$granted" && "$granted" != "null" ]]
     # The whole directory goes, not just the file inside it
     [[ ! -e "$granted" ]]
@@ -938,7 +1251,7 @@ $off" ]
 
 @test "antigravity.sh: a malformed COUNCIL_ARGV_LIMIT still spills rather than silently skipping" {
     export COUNCIL_FAKE_BEHAVIOR=valid
-    # "24k" is the shape of typo a documented byte-count knob invites. A bare
+    # "24k" is the shape of typo a documented character-count knob invites. A bare
     # [[ -gt ]] against it errors and evaluates false, which puts the whole
     # prompt back on argv -- the exact Windows CreateProcess failure the spill
     # exists to prevent, reintroduced silently.
@@ -955,9 +1268,33 @@ $off" ]
     [[ "$stderr" == *"COUNCIL_ARGV_LIMIT"* ]]
 }
 
+@test "antigravity.sh: a COUNCIL_ARGV_LIMIT with a leading zero is read in base 10" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=08
+    run --separate-stderr "${PROVIDERS_DIR_REAL}/antigravity.sh" "$(big_prompt)"
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    local prompt_arg
+    prompt_arg=$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | jq -r '.args[-1]')
+    [[ "$prompt_arg" == *"council-agy-prompt"* ]]
+}
+
+@test "kimi-cli.sh and antigravity.sh: a COUNCIL_ARGV_LIMIT past nine digits warns rather than wrapping" {
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=99999999999999999999
+    local seat
+    for seat in kimi-cli antigravity; do
+        run --separate-stderr "${PROVIDERS_DIR_REAL}/${seat}.sh" "$(big_prompt 30000)"
+        [ "$status" -eq 0 ] || return 1
+        [[ "$stderr" == *"got '99999999999999999999'; using 24000."* ]] || return 1
+    done
+}
+
 # ============================================================================
 # cursor-cli.sh against the fake binary
 # ============================================================================
+
+@test "cursor-cli.sh: a cursor-agent that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin cursor-cli.sh "FAKE-CURSOR-AGENT-RESPONSE: deterministic answer"
+}
 
 @test "fixture: fake cursor-agent shadows any real cursor-agent on PATH" {
     run command -v cursor-agent
@@ -998,13 +1335,7 @@ $off" ]
 }
 
 @test "cursor-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/cursor-cli.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole cursor-cli.sh stdin.txt 1000
 }
 
 @test "cursor-cli.sh: passes --model only when CURSOR_CLI_MODEL or the CLI's own config names one" {
@@ -1061,6 +1392,10 @@ $off" ]
 # claude-cli.sh against the fake binary
 # ============================================================================
 
+@test "claude-cli.sh: a claude that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin claude-cli.sh "FAKE-CLAUDE-RESPONSE: deterministic answer"
+}
+
 @test "fixture: fake claude shadows any real claude on PATH" {
     run command -v claude
     [ "$status" -eq 0 ]
@@ -1105,13 +1440,7 @@ $off" ]
 }
 
 @test "claude-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/claude-cli.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole claude-cli.sh stdin.txt 1000
 }
 
 @test "claude-cli.sh: passes --model only when CLAUDE_CLI_MODEL is set" {
@@ -1158,6 +1487,10 @@ $off" ]
 # ============================================================================
 # copilot-cli.sh against the fake binary
 # ============================================================================
+
+@test "copilot-cli.sh: a copilot that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin copilot-cli.sh "FAKE-COPILOT-RESPONSE: deterministic answer"
+}
 
 @test "fixture: fake copilot shadows any real copilot on PATH" {
     run command -v copilot
@@ -1207,13 +1540,7 @@ $off" ]
 }
 
 @test "copilot-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/copilot-cli.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
-    [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole copilot-cli.sh stdin.txt 1000
 }
 
 @test "copilot-cli.sh: passes --model only when COPILOT_CLI_MODEL is set" {
@@ -1258,6 +1585,10 @@ $off" ]
 # ============================================================================
 # opencode.sh against the fake binary
 # ============================================================================
+
+@test "opencode.sh: an opencode that answers without reading its stdin still succeeds, with nothing on stderr" {
+    assert_answers_without_reading_stdin opencode.sh "FAKE-OPENCODE-RESPONSE: deterministic answer"
+}
 
 # The seat's run call; the session delete that follows it is the last call.
 opencode_run_call() {
@@ -1354,13 +1685,7 @@ opencode_run_call() {
 }
 
 @test "opencode.sh: a prompt past the argument limit still reaches the CLI whole" {
-    export COUNCIL_FAKE_BEHAVIOR=valid
-    local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
-    run "${PROVIDERS_DIR_REAL}/opencode.sh" --prompt-file "$pf"
-    [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
-    [ "$(opencode_run_call | wc -c)" -lt 1000 ]
+    assert_prompt_reaches_whole opencode.sh stdin.txt 1000 opencode_run_call
 }
 
 @test "opencode.sh: passes the model from the user's opencode.json as -m" {

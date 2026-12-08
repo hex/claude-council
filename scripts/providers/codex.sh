@@ -36,6 +36,8 @@ FULL_PROMPT="${SYSTEM}
 
 ${PROMPT}"
 
+# CODEX_TOOLS_OFF (lib/codex-home.sh): the read-only sandbox still lets some
+# tools read any file or reach the web, so those tools are switched off.
 # --skip-git-repo-check: codex refuses to run from non-trusted dirs as a
 # safety guard for interactive sessions; for headless `exec` we only read
 # stdout, so the check is pure friction.
@@ -43,12 +45,15 @@ ${PROMPT}"
 # rather than inherit a permissive ~/.codex/config.toml default — a defense
 # against model-generated shell from an adversarial prompt (mirrors agy's
 # --sandbox guard).
-ARGS=(exec --skip-git-repo-check -s read-only)
+ARGS=(exec --skip-git-repo-check -s read-only "${CODEX_TOOLS_OFF[@]}")
 # -m only on an explicit override: a pinned id would override the model the
 # user configured in ~/.codex/config.toml, so an unset CODEX_MODEL defers to
 # the CLI's own resolution (mirrors grok-cli.sh).
 [[ -n "${CODEX_MODEL:-}" ]] && ARGS+=(-m "$CODEX_MODEL")
-ARGS+=("$FULL_PROMPT")
+# A final - reads the prompt from stdin, which keeps it off argv: Linux caps one
+# argument at 128 KiB, and a --file-sized prompt would fail exec before codex
+# ever started.
+ARGS+=(-)
 
 # Bound the CLI the way API providers are bounded by curl --max-time:
 # run_with_deadline ends it after COUNCIL_TIMEOUT seconds, surfacing as exit
@@ -84,10 +89,12 @@ else
 fi
 seat_enter_scratch || exit 1
 
-# The prompt rides argv, and `codex exec` reads stdin whenever it is not a
-# TTY: launched from a shell whose stdin stays open it would wait on it until
-# the deadline, so it gets none.
-if RESPONSE=$(run_with_deadline "$COUNCIL_TIMEOUT" codex "${ARGS[@]}" 2>"$ERR_TMP" </dev/null); then
+# The prompt is the whole of codex's stdin, so the caller's stdin never reaches
+# the CLI and codex never waits on one left open. A here-string rather than a
+# pipe: bash writes it in full before codex starts, so a codex that exits
+# without reading it leaves no writer to fail on a broken pipe, which pipefail
+# would turn into the seat's failure.
+if RESPONSE=$(run_with_deadline "$COUNCIL_TIMEOUT" codex "${ARGS[@]}" 2>"$ERR_TMP" <<< "$FULL_PROMPT"); then
     echo "$RESPONSE"
 else
     rc=$?

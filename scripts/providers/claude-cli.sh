@@ -75,7 +75,7 @@ ERR_TMP=$(mktemp "${TMPDIR:-/tmp}/council-claude-cli-err.XXXXXX")
 OUT_TMP=$(mktemp "${TMPDIR:-/tmp}/council-claude-cli-out.XXXXXX")
 trap 'rm -f "$ERR_TMP" "$OUT_TMP"' EXIT
 
-if printf '%s' "$FULL_PROMPT" | run_with_deadline "$COUNCIL_TIMEOUT" claude "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP"; then rc=0; else rc=$?; fi
+if run_with_deadline "$COUNCIL_TIMEOUT" claude "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP" <<< "$FULL_PROMPT"; then rc=0; else rc=$?; fi
 # The last result event's usage, an error result's included: it was billed.
 # input_tokens leave out the cache reads and writes, which are input too.
 emit_usage '[if type == "array" then .[] else . end | objects | select(.type == "result")] | last | .usage

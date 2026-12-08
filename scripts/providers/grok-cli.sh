@@ -38,7 +38,10 @@ ${SYSTEM}
 
 ${PROMPT}"
 
-# -p: single-turn prompt — grok prints the answer to stdout and exits, no TUI.
+# --prompt-file (added below, once the file exists): a single-turn prompt read
+# from a file — grok prints the answer to stdout and exits, no TUI. A file
+# rather than -p keeps the prompt off argv: Linux caps one argument at 128 KiB,
+# and a --file-sized prompt would fail exec before grok ever started.
 # --output-format plain: bare text, so the response needs no JSON unwrapping.
 # --deny '*' --no-subagents: every tool call is refused at grok's permission
 # layer and no subagent can be spawned, so a model-generated file write or
@@ -53,7 +56,7 @@ ${PROMPT}"
 # --no-plan disables plan mode structurally: without it grok can answer a
 # complex prompt with only its plan narration. The prompt guard still covers
 # non-plan tool use.
-ARGS=(-p "$FULL_PROMPT" --output-format plain --no-plan --deny '*' --no-subagents)
+ARGS=(--output-format plain --no-plan --deny '*' --no-subagents)
 SANDBOX=(--sandbox read-only)
 # grok imports the user's Claude Code and Cursor configuration unless told
 # otherwise: their hooks run inside the seat (a Claude SessionStart hook then
@@ -104,8 +107,12 @@ ARGS+=(--cwd "$(pwd -P)")
 # docs/ARCHITECTURE.md for why the two defaults differ.
 COUNCIL_TIMEOUT="${COUNCIL_TIMEOUT:-${COUNCIL_CLI_TIMEOUT:-1200}}"
 
+PROMPT_FILE=""
 ERR_TMP=$(mktemp "${TMPDIR:-/tmp}/council-grok-cli-err.XXXXXX")
-trap 'rm -f "$ERR_TMP"' EXIT
+trap 'rm -f "$ERR_TMP" ${PROMPT_FILE:+"$PROMPT_FILE"}' EXIT
+PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/council-grok-cli-prompt.XXXXXX")
+printf '%s' "$FULL_PROMPT" > "$PROMPT_FILE"
+ARGS+=(--prompt-file "$PROMPT_FILE")
 
 if RESPONSE=$(run_with_deadline "$COUNCIL_TIMEOUT" grok "${ARGS[@]}" "${SANDBOX[@]}" 2>"$ERR_TMP"); then rc=0; else rc=$?; fi
 if [[ $rc -ne 0 && $rc -ne 143 ]] && grep -q "sandbox profile.*Refusing to start" "$ERR_TMP"; then
