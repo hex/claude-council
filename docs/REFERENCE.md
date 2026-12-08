@@ -137,7 +137,7 @@ claude --plugin-dir /path/to/claude-council    # repo root; loaded for this sess
 
 | Flag | Description |
 |------|-------------|
-| `--providers=list` | Query specific providers (e.g., `gemini,openai,codex`). Naming one in plain words works too: "check with grok" runs the council with that provider alone. There is no `--grok` style flag |
+| `--providers=list` | Query specific providers (e.g., `gemini,openai,codex`). Naming one in plain words works too: "check with grok" runs the council with that provider alone. There is no `--grok` style flag. A name that is not a seat stops the run before any seat starts, naming the closest seat. The codex seat answers to `codex-cli` too. `/claude-council:status` shows each seat's name beside its label |
 | `--roles=list` | Assign roles (e.g., `security,performance`, a preset like `balanced`, or `provider=role` pairs) |
 | `--debate` | Enable two-round debate mode |
 | `--file=path` | Include specific file in context |
@@ -318,6 +318,20 @@ export COUNCIL_PROVIDERS="codex,antigravity"  # queried by default, nothing else
 tooling nor the human-readable view disagrees with what a query would actually
 run. Spaces around the commas are fine, in the variable and in `--providers`
 alike.
+
+A name that is not a seat fails the query before any seat starts, and fails the
+`--list-default`, `--list-default-models` and `--list-available` views too,
+since the query they describe would fail. The error names the closest seat when
+one is near and lists every seat there is:
+
+```text
+Error: unknown provider 'codexx' in --providers (did you mean 'codex'?)
+  Known providers: antigravity, claude-cli, codex, copilot-cli, ...
+```
+
+The codex seat answers to `codex-cli` as well as `codex`, and a seat named
+twice, by either name, sits once. A call with `--providers` never reads
+`COUNCIL_PROVIDERS`, so an unknown seat there does not fail that call.
 
 The Kimi CLI runs every prompt under an agent definition that grants it no tools
 (`prompts/kimi-cli-agent.md`). Its print mode auto-approves tool calls, so the

@@ -4,6 +4,16 @@ All notable changes to claude-council are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
+## Unreleased
+
+### Fixed
+- A provider name that is not a seat, in `--providers` or `COUNCIL_PROVIDERS`, now stops the run before any seat starts, with an error that names the closest seat, such as `unknown provider 'codexx' in --providers (did you mean 'codex'?)`, and lists every seat. The run used to start and the seat failed on its own with "Script not found or not executable". `--list-default`, `--list-default-models` and `--list-available` fail the same way on such a `COUNCIL_PROVIDERS`. (#101)
+- A seat named twice in `--providers` or `COUNCIL_PROVIDERS` sits once instead of running twice into one result.
+
+### Changed
+- The codex seat answers to `codex-cli`, matching `claude-cli`, `grok-cli` and `kimi-cli`. (#101)
+- `/claude-council:status` shows each seat's name, the one `--providers` takes, beside its label: the Codex CLI row reads `codex`. (#101)
+
 ## 2026.12.1
 
 ### Security
