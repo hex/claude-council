@@ -243,6 +243,7 @@ check_provider() {
                 -X POST \
                 --config "$cfg" \
                 -H "Content-Type: application/json" \
+                -H "X-Pplx-Integration: claude-council" \
                 -d '{"model":"perplexity/sonar","input":"hi","max_output_tokens":16}' \
                 "https://api.perplexity.ai/v1/agent" 2>/dev/null || true)
             rm -f "$cfg"

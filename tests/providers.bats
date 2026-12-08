@@ -136,6 +136,7 @@ run_provider_with_prompt_file() {
     [ "$output" = "PPLX_OK" ]
     grep -qF "$PROMPT_LEAK_MARK" "$DATA_FILE"
     ! grep -qF "$PROMPT_LEAK_MARK" "$JQ_ARGV_FILE"
+    grep -qF "X-Pplx-Integration: claude-council" "$ARGV_FILE"
 }
 
 @test "kimi: a large prompt never reaches jq's argv" {
