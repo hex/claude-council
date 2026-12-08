@@ -318,6 +318,109 @@ provider_script_path() {
     fi
 }
 
+# True when $1 names a seat: its script is a file under PROVIDERS_DIR. A file,
+# not an executable one: a script present but not runnable still takes its API
+# sibling's fallback at query time. The name-to-script mapping is
+# provider_script_path's, spelled out here so checking a roster costs no
+# subshell per name.
+provider_known() {
+    local script="$1"
+    router_seat_index "$1" >/dev/null && script=openrouter
+    [[ -f "${PROVIDERS_DIR}/${script}.sh" ]]
+}
+
+# Sets the variable named $3 to the edit distance between $1 and $2: the
+# fewest insertions, deletions and substitutions that turn one into the other.
+edit_distance() {
+    local a="$1" b="$2" i j cost del ins sub
+    local -a prev cur
+    for (( j = 0; j <= ${#b}; j++ )); do prev[j]=$j; done
+    for (( i = 1; i <= ${#a}; i++ )); do
+        cur=("$i")
+        for (( j = 1; j <= ${#b}; j++ )); do
+            [[ "${a:i-1:1}" == "${b:j-1:1}" ]] && cost=0 || cost=1
+            del=$(( prev[j] + 1 ))
+            ins=$(( cur[j-1] + 1 ))
+            sub=$(( prev[j-1] + cost ))
+            (( ins < del )) && del=$ins
+            (( sub < del )) && del=$sub
+            cur[j]=$del
+        done
+        prev=("${cur[@]}")
+    done
+    printf -v "$3" '%s' "${prev[${#b}]}"
+}
+
+# Sets the variable named $2 to the seat a user most likely meant by the
+# unknown name $1, or to empty when no seat is close. The seats to choose from
+# follow, in sorted order. The same name with "-cli" added or dropped wins
+# (claude for claude-cli), then the nearest seat at most two edits away, the
+# first in sorted order on a tie. Only a short seat-shaped name is measured: no
+# seat is a misspelling of anything else, and bash 3.2 slows quadratically on
+# long strings.
+closest_provider() {
+    local wanted="$1" result_var="$2" candidate distance best=3
+    shift 2
+    printf -v "$result_var" '%s' ""
+    [[ "$wanted" =~ ^[a-z][a-z0-9-]*$ && ${#wanted} -le 32 ]] || return 0
+    for candidate in "$@"; do
+        if [[ "$candidate" == "${wanted}-cli" || "${candidate}-cli" == "$wanted" ]]; then
+            printf -v "$result_var" '%s' "$candidate"
+            return 0
+        fi
+    done
+    for candidate in "$@"; do
+        (( ${#candidate} - ${#wanted} > 2 || ${#wanted} - ${#candidate} > 2 )) && continue
+        edit_distance "$wanted" "$candidate" distance
+        if (( distance < best )); then
+            best=$distance
+            printf -v "$result_var" '%s' "$candidate"
+        fi
+    done
+}
+
+# Reports each name in a roster that no seat answers to on stderr, one line
+# each with the closest real seat when there is one, then the seats there are,
+# and returns 1; returns 0 when every name is a seat. $1 says where the roster
+# came from (--providers or COUNCIL_PROVIDERS), the rest are its names as
+# parse_provider_list gives them. Checked before any seat starts, so a typo
+# fails the run rather than one seat of it after the others have answered.
+reject_unknown_providers() {
+    local origin="$1" name script i suggestion joined=""
+    shift
+    local unknown=() known=()
+    for name in "$@"; do
+        provider_known "$name" || unknown+=("$name")
+    done
+    (( ${#unknown[@]} == 0 )) && return 0
+    # Insertion-sorted, without a fork: the glob orders grok-cli.sh before
+    # grok.sh, a name sort puts grok first.
+    for script in "${PROVIDERS_DIR}"/*.sh; do
+        [[ -f "$script" ]] || continue
+        name="${script##*/}"
+        name="${name%.sh}"
+        i=${#known[@]}
+        while (( i > 0 )) && [[ "${known[i-1]}" > "$name" ]]; do
+            known[i]="${known[i-1]}"
+            i=$(( i - 1 ))
+        done
+        known[i]="$name"
+    done
+    for name in "${unknown[@]}"; do
+        closest_provider "$name" suggestion "${known[@]+"${known[@]}"}"
+        if [[ -n "$suggestion" ]]; then
+            echo "Error: unknown provider '$name' in $origin (did you mean '$suggestion'?)" >&2
+        else
+            echo "Error: unknown provider '$name' in $origin" >&2
+        fi
+    done
+    for name in "${known[@]+"${known[@]}"}"; do
+        joined+=", $name"
+    done
+    echo "  Known providers: ${joined#, }" >&2
+    return 1
+}
+
 # Reads bare keys from a TOML file — the root table when $2 is empty, the
 # named table otherwise — and prints each key's value on a line of its own, in
 # the order asked. Deliberately minimal: enough for the CLI configs below and

@@ -1249,6 +1249,18 @@ run_seat_council() {
     [ "$output" = "codex" ]
 }
 
+@test "provider roster: an unknown name fails before any seat runs, naming the closest real seat" {
+    seat_stub_dir codex gemini
+    run_seat_council --providers=codex,codexx,zzzz "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'codexx' in --providers (did you mean 'codex'?)
+Error: unknown provider 'zzzz' in --providers
+  Known providers: codex, gemini" ]
+    [ -z "$output" ]
+    # codex is a real seat, and it must not have run either.
+    [ ! -s "$SEAT_CALLS" ]
+}
+
 @test "--list-available reports the same default set as --list-default when a roster is pinned" {
     run bash -c "
         set -euo pipefail

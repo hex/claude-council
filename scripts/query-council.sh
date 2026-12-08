@@ -296,6 +296,7 @@ fi
 # every caller of it sees the same roster.
 if [[ -n "$FILTER_PROVIDERS" ]]; then
     read -ra PROVIDERS <<< "$(parse_provider_list "$FILTER_PROVIDERS")"
+    reject_unknown_providers --providers "${PROVIDERS[@]+"${PROVIDERS[@]}"}" || exit 1
 else
     read -ra PROVIDERS <<< "$(default_provider_set)"
 fi
