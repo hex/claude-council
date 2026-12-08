@@ -53,7 +53,7 @@ ${PROMPT}"
 # the mechanism that does compose with -p, and its tools/disallowedTools are
 # enforced before execution rather than only shaping what the model is offered.
 AGENT_FILE="$SCRIPT_DIR/../../prompts/kimi-cli-agent.md"
-ARGS=(-p "$FULL_PROMPT" --output-format stream-json --agent-file "$AGENT_FILE")
+ARGS=(--output-format stream-json)
 # -m only on an explicit override, so an unset KIMI_CLI_MODEL defers to the
 # CLI's own default_model in config.toml (mirrors codex.sh and grok-cli.sh).
 [[ -n "${KIMI_CLI_MODEL:-}" ]] && ARGS+=(-m "$KIMI_CLI_MODEL")
@@ -73,7 +73,47 @@ COUNCIL_TIMEOUT="${COUNCIL_TIMEOUT:-${COUNCIL_CLI_TIMEOUT:-1200}}"
 
 ERR_TMP=$(mktemp "${TMPDIR:-/tmp}/council-kimi-cli-err.XXXXXX")
 OUT_TMP=$(mktemp "${TMPDIR:-/tmp}/council-kimi-cli-out.XXXXXX")
-trap 'rm -f "$ERR_TMP" "$OUT_TMP"' EXIT
+SPILL_DIR=""
+trap 'rm -rf "$ERR_TMP" "$OUT_TMP" ${SPILL_DIR:+"$SPILL_DIR"}' EXIT
+
+# kimi takes its prompt only as the value of -p: it reads no stdin and has no
+# prompt-file flag (`kimi -p -` answers the literal "-"). That puts the whole
+# prompt on the command line, which Linux caps at 128 KiB per argument and
+# Windows at 32k in all, so a --file-sized prompt would fail exec before kimi
+# ever started. Past COUNCIL_ARGV_LIMIT the question goes instead into the body
+# of a per-run copy of the agent file, which keeps its tools: [] header; -p then
+# carries only the council's own instructions and a pointer to it. A file kimi
+# reads with its Read tool would not do: Read opens any path, and --add-dir does
+# not confine it, so the question could steer the seat into the user's files.
+ARGV_LIMIT="${COUNCIL_ARGV_LIMIT:-24000}"
+# A byte count invites values like "24k", which `-gt` cannot compare: that
+# would put the whole prompt back on argv with nothing on stderr to say so.
+if [[ ! "$ARGV_LIMIT" =~ ^[0-9]+$ ]]; then
+    echo "Warning: COUNCIL_ARGV_LIMIT must be a plain byte count, got '$ARGV_LIMIT'; using 24000." >&2
+    ARGV_LIMIT=24000
+fi
+
+PROMPT_ARG="$FULL_PROMPT"
+if [[ ${#FULL_PROMPT} -gt $ARGV_LIMIT ]]; then
+    SPILL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/council-kimi.XXXXXX")
+    SPILL_AGENT="$SPILL_DIR/council-kimi-agent.md"
+    # Only the question goes to the file; the system prompt and the verbosity
+    # directive stay on argv, so the file adds exactly the untrusted half.
+    {
+        cat "$AGENT_FILE"
+        printf '\n%s\n\n---\n\n%s' \
+            "The question is too long for the prompt, so it follows here, after the line. Answer it." \
+            "$PROMPT"
+    } > "$SPILL_AGENT"
+    AGENT_FILE="$SPILL_AGENT"
+    PROMPT_ARG="${SYSTEM}
+
+${MATERIAL_GUARD}
+
+The question is at the end of your instructions, after the line. Answer it
+directly, without pausing to confirm."
+fi
+ARGS+=(-p "$PROMPT_ARG" --agent-file "$AGENT_FILE")
 
 if run_with_deadline "$COUNCIL_TIMEOUT" kimi "${ARGS[@]}" >"$OUT_TMP" 2>"$ERR_TMP"; then rc=0; else rc=$?; fi
 if [[ $rc -eq 0 ]]; then

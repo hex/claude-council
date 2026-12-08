@@ -322,7 +322,11 @@ alike.
 The Kimi CLI runs every prompt under an agent definition that grants it no tools
 (`prompts/kimi-cli-agent.md`). Its print mode auto-approves tool calls, so the
 council denies them outright rather than letting a prompt drive file writes or
-shell commands. The Cursor CLI runs in `--mode ask`, its read-only mode, and is
+shell commands. Kimi also takes its prompt only as the value of `-p`, so past
+`COUNCIL_ARGV_LIMIT` the question moves into the body of a per-run copy of that
+agent file, which still grants no tools, and the run deletes it when it ends. The
+Codex CLI reads its prompt from stdin and the Grok CLI from a file passed with
+`--prompt-file`, so neither has a size limit of its own. The Cursor CLI runs in `--mode ask`, its read-only mode, and is
 never passed `--force`; its print mode otherwise has every tool, shell included.
 
 ## Model Selection

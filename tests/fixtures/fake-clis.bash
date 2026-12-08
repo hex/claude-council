@@ -214,6 +214,16 @@ fi
 EOF
     fi
     if [[ "$bin" == "kimi" ]]; then
+        cat >> "$FAKE_BIN_DIR/$bin" <<'EOF'
+# A long question rides in a per-run agent file, which the seat deletes on
+# exit: keep a copy of the agent file so a test can assert what it held.
+AGENT_FILE=$(flag_value --agent-file "$@")
+if [[ -n "$AGENT_FILE" ]]; then
+    cp "$AGENT_FILE" "${COUNCIL_FAKE_STATE_DIR:?}/kimi-agent.md"
+fi
+EOF
+    fi
+    if [[ "$bin" == "kimi" ]]; then
         cat >> "$FAKE_BIN_DIR/$bin" <<EOF
 # The real Kimi Code CLI answers --output-format stream-json with JSONL, one
 # object per event: role "assistant" carries the answer (a long one arrives in
@@ -446,6 +456,27 @@ if [[ " \$* " == *" --sandbox "* && "\${COUNCIL_FAKE_BEHAVIOR:-valid}" == "sandb
     echo "warning: sandbox could not be applied: socket deny resolution failed: could not resolve runtime-socket deny path /var/run/docker.sock: endpoint is a symlink" >&2
     echo "error: could not apply the 'read-only' sandbox profile; see the warning above for the cause. Refusing to start with its protections missing." >&2
     exit 1
+fi
+EOF
+    fi
+    if [[ "$bin" == "codex" ]]; then
+        cat >> "$FAKE_BIN_DIR/$bin" <<'EOF'
+# A final - tells codex exec to read the prompt from stdin. Keep a copy so a
+# test can assert what reached the CLI, then hand it back as stdin for the
+# stdin-echo behavior.
+if [[ "${!#}" == "-" ]]; then
+    cat > "${COUNCIL_FAKE_STATE_DIR:?}/stdin.txt"
+    exec < "${COUNCIL_FAKE_STATE_DIR}/stdin.txt"
+fi
+EOF
+    fi
+    if [[ "$bin" == "grok" ]]; then
+        cat >> "$FAKE_BIN_DIR/$bin" <<'EOF'
+# grok reads a single-turn prompt from --prompt-file, which the seat deletes
+# on exit: keep a copy so a test can assert what reached the CLI.
+PROMPT_FILE=$(flag_value --prompt-file "$@")
+if [[ -n "$PROMPT_FILE" ]]; then
+    cp "$PROMPT_FILE" "${COUNCIL_FAKE_STATE_DIR:?}/grok-prompt.txt"
 fi
 EOF
     fi

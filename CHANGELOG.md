@@ -4,6 +4,11 @@ All notable changes to claude-council are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
+## Unreleased
+
+### Fixed
+- The codex, grok-cli and kimi-cli seats no longer fail with "Argument list too long" on a large `--file`. Each put the whole prompt in one command-line argument, which Linux caps at 128 KiB. codex now reads the prompt from stdin, and grok-cli from a file it passes with `--prompt-file`. kimi takes a prompt only on the command line, so past `COUNCIL_ARGV_LIMIT` (24000 characters by default) kimi-cli moves the question into a per-run copy of its agent file, which still grants no tools, and deletes it when the run ends. (#101)
+
 ## 2026.11.3
 
 ### Changed
