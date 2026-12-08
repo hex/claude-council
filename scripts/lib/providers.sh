@@ -250,14 +250,20 @@ default_provider_set() {
 # Each name leaves here canonical, so the pane, the cache key and every list
 # view see one name per seat. The aliases are the table below: names a user
 # reaches for by analogy with the other seats (claude-cli, grok-cli, kimi-cli)
-# that answer as a seat of another name.
+# that answer as a seat of another name. A name given twice, directly or by
+# alias, keeps its first place only: two seats of one name would share one
+# result file and one cache key.
 parse_provider_list() {
     local parsed name out=()
+    # Space-padded set string for bash 3.2 compat (no associative arrays).
+    local seen=" "
     read -ra parsed <<< "${1//,/ }"
     for name in "${parsed[@]+"${parsed[@]}"}"; do
         case "$name" in
             codex-cli) name=codex ;;
         esac
+        [[ "$seen" == *" $name "* ]] && continue
+        seen+="$name "
         out+=("$name")
     done
     echo "${out[*]+"${out[*]}"}"

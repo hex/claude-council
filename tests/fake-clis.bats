@@ -1232,6 +1232,23 @@ run_seat_council() {
     [ "$output" = "codex" ]
 }
 
+@test "provider roster: a seat named twice, directly or by alias, sits once" {
+    # Two seats of one name would share one result file and one cache key.
+    seat_stub_dir codex
+    local roster
+    for roster in codex,codex-cli codex,codex; do
+        run_seat_council --providers="$roster" "ping"
+        [ "$status" -eq 0 ]
+        [ "$(jq -c '.round1 | keys' <<<"$output")" = '["codex"]' ]
+    done
+    # One call per run, not two.
+    [ "$(cat "$SEAT_CALLS")" = $'codex\ncodex' ]
+
+    COUNCIL_PROVIDERS=codex,codex-cli run_seat_council --list-default
+    [ "$status" -eq 0 ]
+    [ "$output" = "codex" ]
+}
+
 @test "--list-available reports the same default set as --list-default when a roster is pinned" {
     run bash -c "
         set -euo pipefail
