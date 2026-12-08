@@ -1337,6 +1337,29 @@ Error: unknown provider 'zzzz' in --providers
     done
 }
 
+@test "provider roster: a seat whose script is present but not executable still falls back to its API sibling" {
+    local fakedir="${BATS_TEST_TMPDIR}/not-executable"
+    mkdir -p "$fakedir"
+    # No shebang and no execute bit: Git Bash counts a file that starts with #!
+    # as executable whatever its mode.
+    echo 'echo unreachable' > "$fakedir/antigravity.sh"
+    cat > "$fakedir/gemini.sh" <<'EOF'
+#!/bin/bash
+echo "FALLBACK-GEMINI-ANSWER"
+EOF
+    chmod +x "$fakedir/gemini.sh"
+    run --separate-stderr env PROVIDERS_DIR="$fakedir" GEMINI_API_KEY="example-key" \
+        bash "${SCRIPTS_DIR}/query-council.sh" --no-cache --no-pane --no-auto-context \
+        --providers=antigravity "ping"
+    [ "$status" -eq 0 ]
+    local slot
+    slot=$(jq -c '.round1.antigravity' <<<"$output")
+    [ "$(jq -r '.status' <<<"$slot")" = "success" ]
+    [ "$(jq -r '.fallback' <<<"$slot")" = "gemini" ]
+    [ "$(jq -r '.fallback_reason' <<<"$slot")" = "Script not found or not executable" ]
+    [[ "$(jq -r '.response' <<<"$slot")" == *"FALLBACK-GEMINI-ANSWER"* ]]
+}
+
 @test "--list-available reports the same default set as --list-default when a roster is pinned" {
     run bash -c "
         set -euo pipefail
