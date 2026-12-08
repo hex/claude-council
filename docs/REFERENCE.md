@@ -322,7 +322,7 @@ alike.
 A name that is not a seat fails the query before any seat starts, and fails the
 `--list-default`, `--list-default-models` and `--list-available` views too,
 since the query they describe would fail. The error names the closest seat when
-one is near and lists every seat there is:
+one is near and lists the seats:
 
 ```text
 Error: unknown provider 'codexx' in --providers (did you mean 'codex'?)

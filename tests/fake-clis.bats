@@ -1276,10 +1276,10 @@ Error: unknown provider 'zzzz' in --providers
         set -euo pipefail
         export PROVIDERS_DIR='${PROVIDERS_DIR_REAL}'
         source '${PROVIDERS_LIB}'
-        reject_unknown_providers --providers codexx gemni claude gemini-cli CODEX codex_cli Gemini
+        reject_unknown_providers --providers codexx gemni claude gemini-cli CODEX codex_cli Gemini GROK GROK_CLI kimi.cli
     "
     [ "$status" -eq 1 ]
-    [ "${#stderr_lines[@]}" -eq 8 ]
+    [ "${#stderr_lines[@]}" -eq 11 ]
     [ "${stderr_lines[0]}" = "Error: unknown provider 'codexx' in --providers (did you mean 'codex'?)" ]
     [ "${stderr_lines[1]}" = "Error: unknown provider 'gemni' in --providers (did you mean 'gemini'?)" ]
     [ "${stderr_lines[2]}" = "Error: unknown provider 'claude' in --providers (did you mean 'claude-cli'?)" ]
@@ -1288,6 +1288,10 @@ Error: unknown provider 'zzzz' in --providers
     [ "${stderr_lines[4]}" = "Error: unknown provider 'CODEX' in --providers (did you mean 'codex'?)" ]
     [ "${stderr_lines[5]}" = "Error: unknown provider 'codex_cli' in --providers (did you mean 'codex'?)" ]
     [ "${stderr_lines[6]}" = "Error: unknown provider 'Gemini' in --providers (did you mean 'gemini'?)" ]
+    # A seat with a -cli twin is matched to itself, not to the twin.
+    [ "${stderr_lines[7]}" = "Error: unknown provider 'GROK' in --providers (did you mean 'grok'?)" ]
+    [ "${stderr_lines[8]}" = "Error: unknown provider 'GROK_CLI' in --providers (did you mean 'grok-cli'?)" ]
+    [ "${stderr_lines[9]}" = "Error: unknown provider 'kimi.cli' in --providers (did you mean 'kimi-cli'?)" ]
 }
 
 @test "provider roster: known seats are listed by name, and a tie goes to the first" {
