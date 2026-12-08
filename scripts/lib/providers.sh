@@ -246,10 +246,21 @@ default_provider_set() {
 # than each splitting their own way: a roster pasted into a shell rc is where a
 # stray space actually turns up, and an entry of " antigravity" resolves to no
 # provider script at all.
+#
+# Each name leaves here canonical, so the pane, the cache key and every list
+# view see one name per seat. The aliases are the table below: names a user
+# reaches for by analogy with the other seats (claude-cli, grok-cli, kimi-cli)
+# that answer as a seat of another name.
 parse_provider_list() {
-    local parsed
+    local parsed name out=()
     read -ra parsed <<< "${1//,/ }"
-    echo "${parsed[*]+"${parsed[*]}"}"
+    for name in "${parsed[@]+"${parsed[@]}"}"; do
+        case "$name" in
+            codex-cli) name=codex ;;
+        esac
+        out+=("$name")
+    done
+    echo "${out[*]+"${out[*]}"}"
 }
 
 # Fills the array named by $1 with the roster's model ids, in list order — the

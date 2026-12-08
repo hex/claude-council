@@ -1194,6 +1194,44 @@ credentials -> $abs/credentials"
     echo "$output" | jq -e '.round1 | has("antigravity")' >/dev/null
 }
 
+# A providers dir of stub seats, one per name given, each logging its name to
+# SEAT_CALLS when run, so a test can see which seats a roster actually ran.
+seat_stub_dir() {
+    SEAT_DIR="${BATS_TEST_TMPDIR}/seats"
+    SEAT_CALLS="${BATS_TEST_TMPDIR}/seat-calls.log"
+    mkdir -p "$SEAT_DIR"
+    : > "$SEAT_CALLS"
+    local name
+    for name in "$@"; do
+        cat > "$SEAT_DIR/${name}.sh" <<EOF
+#!/bin/bash
+echo "${name}" >> "${SEAT_CALLS}"
+echo "answer from ${name}"
+EOF
+        chmod +x "$SEAT_DIR/${name}.sh"
+    done
+}
+
+# Runs query-council.sh against the stub seats, with any arguments given.
+run_seat_council() {
+    run --separate-stderr env PROVIDERS_DIR="$SEAT_DIR" \
+        bash "${SCRIPTS_DIR}/query-council.sh" --no-cache --no-pane --no-auto-context "$@"
+}
+
+@test "provider roster: codex-cli names the codex seat" {
+    # claude-cli, grok-cli and kimi-cli are seat names, so codex-cli is the
+    # name a user guesses for the codex CLI seat.
+    seat_stub_dir codex
+    run_seat_council --providers=codex-cli "ping"
+    [ "$status" -eq 0 ]
+    [ "$(jq -c '.round1 | keys' <<<"$output")" = '["codex"]' ]
+    [ "$(cat "$SEAT_CALLS")" = "codex" ]
+
+    COUNCIL_PROVIDERS=codex-cli run_seat_council --list-default
+    [ "$status" -eq 0 ]
+    [ "$output" = "codex" ]
+}
+
 @test "--list-available reports the same default set as --list-default when a roster is pinned" {
     run bash -c "
         set -euo pipefail
