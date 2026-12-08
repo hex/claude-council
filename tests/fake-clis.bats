@@ -648,7 +648,15 @@ kimi_agent_arg() {
     mkdir -p "$TMPDIR"
     run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "$(big_prompt)"
     [ "$status" -eq 1 ]
-    [[ "$(kimi_agent_arg)" == "$TMPDIR"/council-kimi.* ]]
+    # The fake records its arguments through jq, a native program on Windows,
+    # so MSYS hands jq the path in Windows form there; compare both that way.
+    local agent_arg temp_dir="$TMPDIR"
+    agent_arg=$(kimi_agent_arg)
+    if is_windows; then
+        agent_arg=$(cygpath -m "$agent_arg")
+        temp_dir=$(cygpath -m "$TMPDIR")
+    fi
+    [[ "$agent_arg" == "$temp_dir"/council-kimi.* ]]
     run find "$TMPDIR" -name 'council-kimi*' -print
     [ -z "$output" ]
 }
