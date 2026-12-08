@@ -268,8 +268,10 @@ The shared mechanics live in `lib/seat-isolation.sh`:
   agy's projects and copilot's trust list each record state per directory.
   The directory keeps a project's config files (`AGENTS.md`, `CLAUDE.md`,
   `CLAUDE.local.md`, `.cursor/mcp.json` and the like) from loading. It does not
-  limit what a seat can read: codex's read-only sandbox, for one, reads any
-  file by absolute path. A seat enters it with `seat_enter_scratch`, one line
+  limit what a seat can read: codex's read-only sandbox, for one, lets its
+  shell, image viewer and image editor open any file by absolute path, which is
+  why the codex seat and the heads-up check switch those tools off
+  (`CODEX_FILE_TOOLS_OFF` in `lib/codex-home.sh`). A seat enters it with `seat_enter_scratch`, one line
   in each provider script. `seat_make_root`, which both `seat_enter_scratch`
   and `seat_home` call to create the per-user root, refuses a `TMPDIR` whose
   physical path has a `.git` directory or file in the root or any directory

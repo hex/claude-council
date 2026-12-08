@@ -36,6 +36,8 @@ FULL_PROMPT="${SYSTEM}
 
 ${PROMPT}"
 
+# CODEX_FILE_TOOLS_OFF (lib/codex-home.sh): the read-only sandbox still lets some
+# tools read any file, so those tools are switched off.
 # --skip-git-repo-check: codex refuses to run from non-trusted dirs as a
 # safety guard for interactive sessions; for headless `exec` we only read
 # stdout, so the check is pure friction.
@@ -43,7 +45,7 @@ ${PROMPT}"
 # rather than inherit a permissive ~/.codex/config.toml default — a defense
 # against model-generated shell from an adversarial prompt (mirrors agy's
 # --sandbox guard).
-ARGS=(exec --skip-git-repo-check -s read-only)
+ARGS=(exec --skip-git-repo-check -s read-only "${CODEX_FILE_TOOLS_OFF[@]}")
 # -m only on an explicit override: a pinned id would override the model the
 # user configured in ~/.codex/config.toml, so an unset CODEX_MODEL defers to
 # the CLI's own resolution (mirrors grok-cli.sh).

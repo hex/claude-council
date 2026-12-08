@@ -6,6 +6,9 @@ to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
 ## Unreleased
 
+### Security
+- The codex seat and the heads-up check no longer let codex read files outside its working directory. Its read-only sandbox still let the shell print any file by absolute path, and the image viewer and image editor open any image, so text in a `--file` could ask codex to put local files into its answer. Both now start codex with `--disable` for `shell_tool`, `unified_exec`, `view_image` and `image_generation`. Measured on codex-cli 0.174.0: the same requests, a sub-agent's included, now read nothing.
+
 ### Fixed
 - The codex, grok-cli and kimi-cli seats no longer fail with "Argument list too long" on a large `--file`. Each put the whole prompt in one command-line argument, which Linux caps at 128 KiB. codex now reads the prompt from stdin, and grok-cli from a file it passes with `--prompt-file`. kimi takes a prompt only on the command line, so past `COUNCIL_ARGV_LIMIT` (24000 characters by default) kimi-cli moves the question into a per-run copy of its agent file, which still grants no tools, and deletes it when the run ends. kimi would expand a `${cwd}`, `${os}` or similar name in that file, so the seat escapes each `${` with a zero-width space and removes it from the answer again. (#101)
 - The cursor-cli, claude-cli, copilot-cli and opencode seats no longer turn an answer into a failure when the CLI exits without reading the whole prompt from stdin. Each piped the prompt in, so the writer died on a broken pipe, printed "write error: Broken pipe" and failed the run. The prompt now arrives as a here-string, as it does for codex.

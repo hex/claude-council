@@ -4,6 +4,17 @@
 #
 # Needs toml_value from lib/providers.sh.
 
+# The codex tools that can open a file outside the working directory, switched
+# off with --disable. The read-only sandbox does not stop them: on codex-cli
+# 0.174.0 the shell printed a file from elsewhere on the disk, the image viewer
+# read a PNG there, and image generation read it too as the image to edit. With
+# all four off, a request in the prompt to read either one failed, a sub-agent's
+# included. A council answer needs no tool, and the prompt can carry --file text
+# written to make codex fetch local files into its answer.
+# Read by the scripts that source this file, out of view when it is linted alone.
+# shellcheck disable=SC2034
+CODEX_FILE_TOOLS_OFF=(--disable shell_tool --disable unified_exec --disable view_image --disable image_generation)
+
 # Writes the config.toml of HOME_DIR, so none of the user's plugins, hooks,
 # AGENTS.md, skills, memories or MCP servers ride along: it holds MODEL and
 # EFFORT and switches the rest off. An empty one is left out for codex to
