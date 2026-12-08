@@ -637,6 +637,50 @@ kimi_agent_arg() {
     [ -z "$output" ]
 }
 
+@test "kimi-cli.sh: kimi runs under a home of its own that links only the user's login, and no session outlives the run" {
+    skip_on_windows
+    local user_home="$HOME/.kimi-code" home
+    mkdir -p "$user_home/credentials"
+    touch "$user_home/config.toml" "$user_home/device_id" "$user_home/region" "$user_home/projects.json"
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    home=$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")
+    [[ "$home" == "$TMPDIR"/council-kimi-home.* ]]
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home-entries.txt")" "config.toml -> $user_home/config.toml
+credentials -> $user_home/credentials
+device_id -> $user_home/device_id
+region -> $user_home/region"
+    [ ! -e "$home" ]
+    [ ! -e "$user_home/sessions" ]
+    [ -f "$user_home/config.toml" ] && [ -d "$user_home/credentials" ] && [ -f "$user_home/device_id" ]
+}
+
+@test "kimi-cli.sh: a failing kimi leaves no home of its own behind either" {
+    skip_on_windows
+    mkdir -p "$HOME/.kimi-code"
+    touch "$HOME/.kimi-code/config.toml"
+    export COUNCIL_FAKE_BEHAVIOR=error
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 1 ]
+    [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
+    [ ! -e "$HOME/.kimi-code/sessions" ]
+    [ -f "$HOME/.kimi-code/config.toml" ]
+}
+
+@test "kimi-cli.sh: the run's home links the login from KIMI_CODE_HOME when the user set one, and only what exists there" {
+    skip_on_windows
+    export KIMI_CODE_HOME="$BATS_TEST_TMPDIR/custom kimi home"
+    mkdir -p "$KIMI_CODE_HOME/credentials"
+    touch "$KIMI_CODE_HOME/config.toml"
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home-entries.txt")" "config.toml -> $KIMI_CODE_HOME/config.toml
+credentials -> $KIMI_CODE_HOME/credentials"
+    [ ! -e "$KIMI_CODE_HOME/sessions" ]
+}
+
 @test "kimi-cli.sh: a moved question keeps its own \${...} literal, and the answer gets it back" {
     # kimi renders an agent file's body as a template, replacing \${cwd},
     # \${os}, \${agents_md} and its other known names.

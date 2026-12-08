@@ -61,7 +61,7 @@ ARGS=(--output-format stream-json)
 # directory listing reaches it; the scratch working directory
 # (lib/seat-isolation.sh) still keeps a project's .mcp.json servers from
 # starting. The hooks in the user's ~/.kimi-code/config.toml still run: that
-# file also holds the login, so the seat keeps the user's home.
+# file also holds the login, so the seat's kimi home links to it (below).
 seat_enter_scratch || exit 1
 
 # Bound the CLI the way API providers are bounded by curl --max-time:
@@ -74,7 +74,31 @@ COUNCIL_TIMEOUT="${COUNCIL_TIMEOUT:-${COUNCIL_CLI_TIMEOUT:-1200}}"
 ERR_TMP=$(mktemp "${TMPDIR:-/tmp}/council-kimi-cli-err.XXXXXX")
 OUT_TMP=$(mktemp "${TMPDIR:-/tmp}/council-kimi-cli-out.XXXXXX")
 SPILL_DIR=""
-trap 'rm -rf "$ERR_TMP" "$OUT_TMP" ${SPILL_DIR:+"$SPILL_DIR"}' EXIT
+RUN_KIMI_HOME=""
+trap 'rm -rf "$ERR_TMP" "$OUT_TMP" ${SPILL_DIR:+"$SPILL_DIR"} ${RUN_KIMI_HOME:+"$RUN_KIMI_HOME"}' EXIT
+
+# kimi saves every run as a session in its home, the prompt in
+# sessions/wd_<dir>_<hash>/session_<id>/agents/main/wire.jsonl, and has no
+# command to delete one (kimi 2.9.0), so each council question and its --file
+# text would stay on disk. The seat runs kimi under a KIMI_CODE_HOME of its own
+# for this run, removed with it, that links only what carries the user's login
+# and identity: config.toml (the provider and the hooks), credentials (the
+# OAuth tokens kimi refreshes in place, so a refresh lands in the user's
+# login), device_id and region. rm -rf removes the links, never their targets.
+# On Windows a link can come out as a copy, which would strand a refreshed
+# token in the copy, so there kimi keeps the user's home and its sessions.
+if [[ "$(seat_platform)" != windows ]]; then
+    USER_KIMI_HOME="${KIMI_CODE_HOME:-$HOME/.kimi-code}"
+    RUN_KIMI_HOME=$(mktemp -d "${TMPDIR:-/tmp}/council-kimi-home.XXXXXX")
+    for entry in config.toml credentials device_id region; do
+        [[ -e "$USER_KIMI_HOME/$entry" ]] || continue
+        if ! ln -s "$USER_KIMI_HOME/$entry" "$RUN_KIMI_HOME/$entry"; then
+            echo "Error: could not link $USER_KIMI_HOME/$entry into the seat's kimi home $RUN_KIMI_HOME" >&2
+            exit 1
+        fi
+    done
+    export KIMI_CODE_HOME="$RUN_KIMI_HOME"
+fi
 
 # kimi takes its prompt only as the value of -p: it reads no stdin and has no
 # prompt-file flag (`kimi -p -` answers the literal "-"). That puts the whole

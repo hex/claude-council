@@ -221,6 +221,24 @@ AGENT_FILE=$(flag_value --agent-file "$@")
 if [[ -n "$AGENT_FILE" ]]; then
     cp "$AGENT_FILE" "${COUNCIL_FAKE_STATE_DIR:?}/kimi-agent.md"
 fi
+# Under a KIMI_CODE_HOME (the seat sets one except on Windows), keep the home
+# and what it held, each entry a link and its target or "not a link", then
+# save the run as a session there, prompt and all, as the real CLI does under
+# sessions/, so a test can assert none outlives the run. Without one the real
+# CLI would save it in the user's ~/.kimi-code; the fake leaves that alone.
+if [[ -n "${KIMI_CODE_HOME:-}" ]]; then
+    printf '%s\n' "$KIMI_CODE_HOME" > "${COUNCIL_FAKE_STATE_DIR:?}/kimi-home.txt"
+    for entry in "$KIMI_CODE_HOME"/*; do
+        [[ -e "$entry" || -L "$entry" ]] || continue
+        if [[ -L "$entry" ]]; then
+            printf '%s -> %s\n' "${entry##*/}" "$(readlink "$entry")"
+        else
+            printf '%s not a link\n' "${entry##*/}"
+        fi
+    done > "${COUNCIL_FAKE_STATE_DIR}/kimi-home-entries.txt"
+    mkdir -p "$KIMI_CODE_HOME/sessions/wd_seat_fake/session_fake/agents/main"
+    flag_value -p "$@" > "$KIMI_CODE_HOME/sessions/wd_seat_fake/session_fake/agents/main/wire.jsonl"
+fi
 EOF
     fi
     if [[ "$bin" == "kimi" ]]; then

@@ -322,7 +322,8 @@ start when one of them belongs to another user or is a symlink.
 | `opencode` | The `~/.claude` and `~/.agents` skills, agents and `CLAUDE.md` | Your login and session history in `~/.local/share/opencode` |
 | `codex` | Your plugins, hooks, skills, memories and MCP servers. Each question gets its own codex home with your model, your effort and a link to `auth.json` | Nothing. With no `auth.json` and `cli_auth_credentials_store` set to `keyring` or `auto`, your login is in the system keyring, which codex can't read from another home, so the seat runs under your own codex home and the answer starts with a note. An exported `OPENAI_API_KEY` doesn't change that; an exported `CODEX_API_KEY` still signs codex in ahead of any login, as it does when you run codex yourself. Set `cli_auth_credentials_store = "file"` and run `codex login` again to isolate it. With no login at all, the seat stops and says so |
 | `claude-cli` | The git status and commit instructions a repository adds | Admin policy and your organisation's instructions |
-| `kimi-cli`, `copilot-cli` | The project's files | Your home: kimi's hooks in `~/.kimi-code/config.toml`, copilot's skills in `~/.copilot` and `~/.agents` |
+| `kimi-cli` | The project's files, and the session kimi saves of every question, which goes with the run's own kimi home (on Windows it stays in yours) | Your hooks in `~/.kimi-code/config.toml`, which also holds your login |
+| `copilot-cli` | The project's files | Your home: the skills in `~/.copilot` and `~/.agents` |
 
 Cursor and Antigravity keep the model you picked in their own config: the seat
 reads it from your real home and passes it on. On Windows the seats keep your
