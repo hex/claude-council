@@ -62,6 +62,10 @@ ARGS=(--output-format stream-json)
 # (lib/seat-isolation.sh) still keeps a project's .mcp.json servers from
 # starting. The hooks in the user's ~/.kimi-code/config.toml still run: that
 # file also holds the login, so the seat's kimi home links to it (below).
+# Read before the seat changes directory, so a relative KIMI_CODE_HOME still
+# names the user's kimi home.
+USER_KIMI_HOME="${KIMI_CODE_HOME:-$HOME/.kimi-code}"
+[[ "$USER_KIMI_HOME" == /* ]] || USER_KIMI_HOME="$(pwd -P)/$USER_KIMI_HOME"
 seat_enter_scratch || exit 1
 
 # Bound the CLI the way API providers are bounded by curl --max-time:
@@ -88,7 +92,6 @@ trap 'rm -rf "$ERR_TMP" "$OUT_TMP" ${SPILL_DIR:+"$SPILL_DIR"} ${RUN_KIMI_HOME:+"
 # On Windows a link can come out as a copy, which would strand a refreshed
 # token in the copy, so there kimi keeps the user's home and its sessions.
 if [[ "$(seat_platform)" != windows ]]; then
-    USER_KIMI_HOME="${KIMI_CODE_HOME:-$HOME/.kimi-code}"
     RUN_KIMI_HOME=$(mktemp -d "${TMPDIR:-/tmp}/council-kimi-home.XXXXXX")
     for entry in config.toml credentials device_id region; do
         [[ -e "$USER_KIMI_HOME/$entry" ]] || continue

@@ -1,3 +1,5 @@
 baseline: codex with its tools on read both canaries
 seat: the codex seat read neither canary
+baseline: codex with its tools on searched the web
+seat: codex with the seat's CODEX_TOOLS_OFF ran no web search
 PASS (codex 0.174.0)

@@ -238,6 +238,12 @@ if [[ -n "${KIMI_CODE_HOME:-}" ]]; then
     done > "${COUNCIL_FAKE_STATE_DIR}/kimi-home-entries.txt"
     mkdir -p "$KIMI_CODE_HOME/sessions/wd_seat_fake/session_fake/agents/main"
     flag_value -p "$@" > "$KIMI_CODE_HOME/sessions/wd_seat_fake/session_fake/agents/main/wire.jsonl"
+    # COUNCIL_FAKE_KIMI_REFRESH=1 refreshes the OAuth token the way a careful
+    # writer would, a new file renamed over the old one inside credentials/.
+    if [[ "${COUNCIL_FAKE_KIMI_REFRESH:-}" == 1 ]]; then
+        printf 'refreshed-token\n' > "$KIMI_CODE_HOME/credentials/kimi-code.json.tmp"
+        mv "$KIMI_CODE_HOME/credentials/kimi-code.json.tmp" "$KIMI_CODE_HOME/credentials/kimi-code.json"
+    fi
 fi
 EOF
     fi

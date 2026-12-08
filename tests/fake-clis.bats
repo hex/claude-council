@@ -653,11 +653,22 @@ kimi_agent_arg() {
     [ -z "$output" ]
 }
 
+# A kimi home as the real CLI keeps it, each file with content of its own, so a
+# test can tell a file left alone from one emptied or replaced.
+make_user_kimi_home() {
+    mkdir -p "$1/credentials"
+    printf 'default_model = "example"\n' > "$1/config.toml"
+    printf 'original-token\n' > "$1/credentials/kimi-code.json"
+    printf 'device-1\n' > "$1/device_id"
+    printf 'global\n' > "$1/region"
+    printf '{}\n' > "$1/projects.json"
+}
+
 @test "kimi-cli.sh: kimi runs under a home of its own that links only the user's login, and no session outlives the run" {
     skip_on_windows
-    local user_home="$HOME/.kimi-code" home
-    mkdir -p "$user_home/credentials"
-    touch "$user_home/config.toml" "$user_home/device_id" "$user_home/region" "$user_home/projects.json"
+    local user_home="$HOME/.kimi-code" home before
+    make_user_kimi_home "$user_home"
+    before=$(home_manifest)
     export COUNCIL_FAKE_BEHAVIOR=valid
     run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
     [ "$status" -eq 0 ]
@@ -668,20 +679,39 @@ credentials -> $user_home/credentials
 device_id -> $user_home/device_id
 region -> $user_home/region"
     [ ! -e "$home" ]
-    [ ! -e "$user_home/sessions" ]
-    [ -f "$user_home/config.toml" ] && [ -d "$user_home/credentials" ] && [ -f "$user_home/device_id" ]
+    [ "$(home_manifest)" = "$before" ]
 }
 
-@test "kimi-cli.sh: a failing kimi leaves no home of its own behind either" {
+@test "kimi-cli.sh: a token kimi refreshes during the run lands in the user's login" {
     skip_on_windows
-    mkdir -p "$HOME/.kimi-code"
-    touch "$HOME/.kimi-code/config.toml"
-    export COUNCIL_FAKE_BEHAVIOR=error
+    make_user_kimi_home "$HOME/.kimi-code"
+    export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_FAKE_KIMI_REFRESH=1
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    assert_eq "$(cat "$HOME/.kimi-code/credentials/kimi-code.json")" "refreshed-token"
+    [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
+}
+
+@test "kimi-cli.sh: a kimi ended at its deadline leaves no home of its own behind" {
+    skip_on_windows
+    make_user_kimi_home "$HOME/.kimi-code"
+    export COUNCIL_FAKE_BEHAVIOR=hang COUNCIL_FAKE_SLEEP=30 COUNCIL_TIMEOUT=1
     run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
     [ "$status" -eq 1 ]
     [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
     [ ! -e "$HOME/.kimi-code/sessions" ]
-    [ -f "$HOME/.kimi-code/config.toml" ]
+}
+
+@test "kimi-cli.sh: a failing kimi leaves no home of its own behind either" {
+    skip_on_windows
+    local before
+    make_user_kimi_home "$HOME/.kimi-code"
+    before=$(home_manifest)
+    export COUNCIL_FAKE_BEHAVIOR=error
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 1 ]
+    [ ! -e "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home.txt")" ]
+    [ "$(home_manifest)" = "$before" ]
 }
 
 @test "kimi-cli.sh: the run's home links the login from KIMI_CODE_HOME when the user set one, and only what exists there" {
@@ -695,6 +725,20 @@ region -> $user_home/region"
     assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home-entries.txt")" "config.toml -> $KIMI_CODE_HOME/config.toml
 credentials -> $KIMI_CODE_HOME/credentials"
     [ ! -e "$KIMI_CODE_HOME/sessions" ]
+}
+
+@test "kimi-cli.sh: a relative KIMI_CODE_HOME is read from the caller's directory, not the seat's" {
+    skip_on_windows
+    mkdir -p "$BATS_TEST_TMPDIR/caller/rel-kimi/credentials"
+    touch "$BATS_TEST_TMPDIR/caller/rel-kimi/config.toml"
+    cd "$BATS_TEST_TMPDIR/caller"
+    export KIMI_CODE_HOME=rel-kimi COUNCIL_FAKE_BEHAVIOR=valid
+    run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "the user question"
+    [ "$status" -eq 0 ]
+    local abs
+    abs=$(pwd -P)/rel-kimi
+    assert_eq "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-home-entries.txt")" "config.toml -> $abs/config.toml
+credentials -> $abs/credentials"
 }
 
 @test "kimi-cli.sh: a moved question keeps its own \${...} literal, and the answer gets it back" {

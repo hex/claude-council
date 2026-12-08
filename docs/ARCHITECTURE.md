@@ -271,7 +271,10 @@ The shared mechanics live in `lib/seat-isolation.sh`:
   limit what a seat can read: codex's read-only sandbox, for one, lets its
   shell, image viewer and image editor open any file by absolute path, which is
   why the codex seat and the heads-up check switch those tools off, web search
-  with them (`CODEX_TOOLS_OFF` in `lib/codex-home.sh`). A seat enters it with `seat_enter_scratch`, one line
+  with them (`CODEX_TOOLS_OFF` in `lib/codex-home.sh`). A codex login kept in
+  the system keyring runs the seat under the user's own `CODEX_HOME`, so the
+  tools above stay off but the MCP servers, plugins and apps in the user's
+  config load, and one of those can still read files or reach the web. A seat enters it with `seat_enter_scratch`, one line
   in each provider script. `seat_make_root`, which both `seat_enter_scratch`
   and `seat_home` call to create the per-user root, refuses a `TMPDIR` whose
   physical path has a `.git` directory or file in the root or any directory
