@@ -16,6 +16,20 @@ big_prompt() {
     head -c "${1:-500}" /dev/zero | tr '\0' 'Z'
 }
 
+# A prompt of at least N bytes (default 500) whose lines are numbered and mix
+# quotes, a backslash, a dollar sign, a percent sign, a tab and multibyte
+# UTF-8, so a capture that drops, reorders or rewrites any part of it fails to
+# match. No ${ in it: kimi-cli escapes that on purpose (its own test covers it).
+varied_prompt() {
+    awk -v n="${1:-500}" 'BEGIN {
+        while (size < n) {
+            s = sprintf("line %06d: \047single\047 \"double\" back\\slash $dollar 100%% tab\there caf\303\251 \342\202\254", ++i)
+            print s
+            size += length(s) + 1
+        }
+    }'
+}
+
 # A failure under 70 KB of stderr: the provider script $1 reports the cause
 # under its "Error from $2 CLI" label, bounded, with no colour codes in it.
 assert_cause_after_noise() {
@@ -220,7 +234,7 @@ teardown() {
 @test "codex.sh: a prompt past the argument limit still reaches the CLI whole" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
+    varied_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/codex.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
     [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
@@ -356,7 +370,7 @@ teardown() {
 @test "grok-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
+    varied_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/grok-cli.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
     [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/grok-prompt.txt")" == *"$(cat "$pf")" ]]
@@ -619,7 +633,7 @@ kimi_agent_arg() {
     export COUNCIL_FAKE_BEHAVIOR=valid
     unset COUNCIL_ARGV_LIMIT
     local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
+    varied_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/kimi-cli.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
     [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/kimi-agent.md")" == *"$(cat "$pf")" ]]
@@ -713,7 +727,7 @@ credentials -> $KIMI_CODE_HOME/credentials"
     export COUNCIL_FAKE_BEHAVIOR=valid COUNCIL_ARGV_LIMIT=24k
     run --separate-stderr "${PROVIDERS_DIR_REAL}/kimi-cli.sh" "$(big_prompt 30000)"
     [ "$status" -eq 0 ]
-    [[ "$stderr" == *"COUNCIL_ARGV_LIMIT must be a plain byte count, got '24k'; using 24000."* ]]
+    [[ "$stderr" == *"COUNCIL_ARGV_LIMIT must be a plain character count, got '24k'; using 24000."* ]]
     local agent_arg
     agent_arg=$(kimi_agent_arg)
     [[ "$agent_arg" == */council-kimi.*/council-kimi-agent.md ]]
@@ -1161,7 +1175,7 @@ credentials -> $KIMI_CODE_HOME/credentials"
 
 @test "antigravity.sh: a malformed COUNCIL_ARGV_LIMIT still spills rather than silently skipping" {
     export COUNCIL_FAKE_BEHAVIOR=valid
-    # "24k" is the shape of typo a documented byte-count knob invites. A bare
+    # "24k" is the shape of typo a documented character-count knob invites. A bare
     # [[ -gt ]] against it errors and evaluates false, which puts the whole
     # prompt back on argv -- the exact Windows CreateProcess failure the spill
     # exists to prevent, reintroduced silently.
@@ -1247,10 +1261,10 @@ credentials -> $KIMI_CODE_HOME/credentials"
 @test "cursor-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
+    varied_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/cursor-cli.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
     [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
 }
 
@@ -1358,10 +1372,10 @@ credentials -> $KIMI_CODE_HOME/credentials"
 @test "claude-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
+    varied_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/claude-cli.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
     [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
 }
 
@@ -1464,10 +1478,10 @@ credentials -> $KIMI_CODE_HOME/credentials"
 @test "copilot-cli.sh: a prompt past the argument limit still reaches the CLI whole" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
+    varied_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/copilot-cli.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
     [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | wc -c)" -lt 1000 ]
 }
 
@@ -1615,10 +1629,10 @@ opencode_run_call() {
 @test "opencode.sh: a prompt past the argument limit still reaches the CLI whole" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     local pf="$BATS_TEST_TMPDIR/prompt.txt"
-    big_prompt 300000 > "$pf"
+    varied_prompt 300000 > "$pf"
     run "${PROVIDERS_DIR_REAL}/opencode.sh" --prompt-file "$pf"
     [ "$status" -eq 0 ]
-    [ "$(wc -c < "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" -gt 300000 ]
+    [[ "$(cat "$COUNCIL_FAKE_STATE_DIR/stdin.txt")" == *"$(cat "$pf")" ]]
     [ "$(opencode_run_call | wc -c)" -lt 1000 ]
 }
 

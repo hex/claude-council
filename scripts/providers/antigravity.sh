@@ -97,11 +97,11 @@ trap 'rm -rf "$ERR_TMP" ${SPILL_DIR:+"$SPILL_DIR"}' EXIT
 # prompt goes to a file and agy is told to read it; --add-dir is required
 # because the spill lives outside the workspace agy can see.
 ARGV_LIMIT="${COUNCIL_ARGV_LIMIT:-24000}"
-# A byte count invites values like "24k". Fed straight to `-gt` that errors and
+# A character count invites values like "24k". Fed straight to `-gt` that errors and
 # evaluates false, which puts the whole prompt back on argv and reintroduces the
 # CreateProcess failure this exists to prevent, with nothing on stderr to say so.
 if [[ ! "$ARGV_LIMIT" =~ ^[0-9]{1,9}$ ]]; then
-    echo "Warning: COUNCIL_ARGV_LIMIT must be a plain byte count, got '$ARGV_LIMIT'; using 24000." >&2
+    echo "Warning: COUNCIL_ARGV_LIMIT must be a plain character count, got '$ARGV_LIMIT'; using 24000." >&2
     ARGV_LIMIT=24000
 fi
 # Base 10 on purpose: a limit written as 08 would otherwise be read as octal,

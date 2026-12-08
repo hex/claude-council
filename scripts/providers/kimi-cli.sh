@@ -110,10 +110,10 @@ fi
 # reads with its Read tool would not do: Read opens any path, and --add-dir does
 # not confine it, so the question could steer the seat into the user's files.
 ARGV_LIMIT="${COUNCIL_ARGV_LIMIT:-24000}"
-# A byte count invites values like "24k", which `-gt` cannot compare: that
+# A character count invites values like "24k", which `-gt` cannot compare: that
 # would put the whole prompt back on argv with nothing on stderr to say so.
 if [[ ! "$ARGV_LIMIT" =~ ^[0-9]{1,9}$ ]]; then
-    echo "Warning: COUNCIL_ARGV_LIMIT must be a plain byte count, got '$ARGV_LIMIT'; using 24000." >&2
+    echo "Warning: COUNCIL_ARGV_LIMIT must be a plain character count, got '$ARGV_LIMIT'; using 24000." >&2
     ARGV_LIMIT=24000
 fi
 # Base 10 on purpose: a limit written as 08 would otherwise be read as octal,
