@@ -138,6 +138,7 @@ printf '%s' "$PAYLOAD" > "$PAYLOAD_FILE"
 RESPONSE=$(curl_with_retry -s -X POST "$ENDPOINT" \
     --config "$CURL_CFG" \
     -H "Content-Type: application/json" \
+    -H "X-Pplx-Integration: claude-council" \
     --data-binary @"$PAYLOAD_FILE")
 
 # The Agent API reports its usage in the Responses shape.

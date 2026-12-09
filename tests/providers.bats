@@ -134,6 +134,7 @@ run_provider_with_prompt_file() {
     run_provider_with_prompt_file perplexity.sh PERPLEXITY_API_KEY=k
     [ "$status" -eq 0 ]
     [ "$output" = "PPLX_OK" ]
+    grep -qF "X-Pplx-Integration: claude-council" "$ARGV_FILE"
     grep -qF "$PROMPT_LEAK_MARK" "$DATA_FILE"
     ! grep -qF "$PROMPT_LEAK_MARK" "$JQ_ARGV_FILE"
 }
