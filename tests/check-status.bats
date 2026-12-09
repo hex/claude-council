@@ -82,6 +82,40 @@ plain_output() {
     [[ "$output" == *"OpenRouter 2"*"vendor/two-pinned"* ]]
 }
 
+@test "check-status: every row names the seat to pass, and the state column lines up" {
+    # A label like "Codex CLI" does not say which name --providers takes. Mixed
+    # states: no key (--), unauthenticated (✗) and connected without a probe (✓).
+    export COUNCIL_FAKE_BEHAVIOR=auth-failure
+    export OPENROUTER_MODELS="vendor/one,vendor/two"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    local rows=() row pair label seat expected rest prefix matched=0
+    while IFS= read -r row; do rows+=("$row"); done < <(plain_output | grep '^  [^ ]')
+    # The swatch is one glyph on every row, so what precedes the label is the
+    # same on each.
+    prefix="${rows[0]%%Gemini*}"
+    for pair in Gemini:gemini OpenAI:openai Grok:grok Perplexity:perplexity Kimi:kimi \
+        "OpenRouter 1:openrouter-1" "OpenRouter 2:openrouter-2" "Kimi CLI:kimi-cli" \
+        "Cursor CLI:cursor-cli" "Claude CLI:claude-cli" "Copilot CLI:copilot-cli" \
+        OpenCode:opencode Ollama:ollama "Codex CLI:codex" Antigravity:antigravity \
+        "Grok CLI:grok-cli"; do
+        label="${pair%%:*}"
+        seat="${pair#*:}"
+        printf -v expected '%s%-14s%-15s' "$prefix" "$label" "$seat"
+        for row in "${rows[@]}"; do
+            [[ "$row" == "$expected"* ]] || continue
+            rest="${row#"$expected"}"
+            [[ "$rest" == "✓ "* || "$rest" == "✗ "* || "$rest" == "-- "* ]] \
+                || { echo "state out of column on: $row"; return 1; }
+            matched=$((matched + 1))
+            continue 2
+        done
+        echo "no row reads: $expected"
+        return 1
+    done
+    [ "$matched" -eq "${#rows[@]}" ]
+}
+
 @test "check-status: missing CLI binary shows install remediation" {
     # Drop the fakes (and any real CLIs) from PATH
     export PATH="/usr/bin:/bin"
@@ -153,7 +187,7 @@ plain_output() {
     [ "$(auth_failures "$output")" -eq 5 ]
     local plain
     plain=$(plain_output)
-    [[ "$plain" == *"Perplexity    ✗  Error (HTTP 403)"* ]]
+    [[ "$plain" == *"Perplexity    perplexity     ✗  Error (HTTP 403)"* ]]
 }
 
 # Perplexity answers a bad key with 401 invalid_api_key. Its 403 for a retired
@@ -167,7 +201,7 @@ plain_output() {
     [ "$status" -eq 0 ]
     local plain
     plain=$(plain_output)
-    [[ "$plain" == *"Perplexity    ✗  Error (HTTP 403)            Sonar is now the Agent API."* ]]
+    [[ "$plain" == *"Perplexity    perplexity     ✗  Error (HTTP 403)            Sonar is now the Agent API."* ]]
     # The other five API rows keep their auth reading of a bare 403
     [ "$(auth_failures "$output")" -eq 5 ]
 }
@@ -182,7 +216,7 @@ plain_output() {
     [ "$status" -eq 0 ]
     local plain
     plain=$(plain_output)
-    [[ "$plain" == *"Perplexity    ✗  Error (HTTP 403)"* ]]
+    [[ "$plain" == *"Perplexity    perplexity     ✗  Error (HTTP 403)"* ]]
     [ "$(auth_failures "$output")" -eq 5 ]
 }
 
@@ -194,7 +228,7 @@ plain_output() {
     [ "$status" -eq 0 ]
     local plain
     plain=$(plain_output)
-    [[ "$plain" == *"Perplexity    ✗  Error (HTTP 403)"* ]]
+    [[ "$plain" == *"Perplexity    perplexity     ✗  Error (HTTP 403)"* ]]
     [ "$(auth_failures "$output")" -eq 5 ]
 }
 
@@ -217,7 +251,7 @@ plain_output() {
     [ "$status" -eq 0 ]
     local plain
     plain=$(plain_output)
-    [[ "$plain" == *"Perplexity    ✗  Unsupported model           PERPLEXITY_MODEL=sonar-pro is a retired Sonar id; use fast, another Agent API preset or a provider/model id"* ]]
+    [[ "$plain" == *"Perplexity    perplexity     ✗  Unsupported model           PERPLEXITY_MODEL=sonar-pro is a retired Sonar id; use fast, another Agent API preset or a provider/model id"* ]]
     [[ "$plain" == *"14/15 providers available"* ]]
     grep -qF 'https://api.openai.com/v1/models' "$CS_ARGV_FILE"
     run ! grep -qF 'api.perplexity.ai' "$CS_ARGV_FILE"
@@ -367,7 +401,7 @@ plain_output() {
     export COUNCIL_FAKE_BEHAVIOR=valid
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
-    [[ "$(plain_output)" == *"Copilot CLI   ✓  Connected"*"--providers=copilot-cli"* ]]
+    [[ "$(plain_output)" == *"Copilot CLI   copilot-cli    ✓  Connected"*"--providers=copilot-cli"* ]]
     rm "$FAKE_BIN_DIR/copilot"
     run bash -c "export PATH='$(path_without_dir_of copilot)'; bash '$SCRIPT'"
     [ "$status" -eq 0 ]
@@ -378,7 +412,7 @@ plain_output() {
     export COUNCIL_FAKE_BEHAVIOR=valid
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
-    [[ "$(plain_output)" == *"OpenCode      ✓  Connected"*"--providers=opencode"* ]]
+    [[ "$(plain_output)" == *"OpenCode      opencode       ✓  Connected"*"--providers=opencode"* ]]
     # The private server's view, not the background service's, and never a
     # run: a prompt would bill the user's provider.
     [ "$(jq -c 'select(.bin == "opencode" and .args[0] != "--version") | .args' "$COUNCIL_FAKE_STATE_DIR/calls.jsonl")" = \
@@ -387,7 +421,7 @@ plain_output() {
     export COUNCIL_FAKE_BEHAVIOR=auth-failure
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
-    [[ "$(plain_output)" == *"OpenCode      ✗  Installed, not authenticated fix: opencode auth login"* ]]
+    [[ "$(plain_output)" == *"OpenCode      opencode       ✗  Installed, not authenticated fix: opencode auth login"* ]]
 }
 
 @test "check-status: the opencode probe gets no inherited inline config and keeps project config off" {
@@ -443,7 +477,7 @@ plain_output() {
     [ "$status" -eq 0 ]
     local plain
     plain=$(plain_output)
-    [[ "$plain" == *"OpenAI        ✗  Inference blocked (HTTP 429)"*"fix: check the account's billing or credits"* ]]
+    [[ "$plain" == *"OpenAI        openai         ✗  Inference blocked (HTTP 429)"*"fix: check the account's billing or credits"* ]]
     # Only OpenAI's body carries OpenAI's marker; the other three read it as a
     # plain 429. Perplexity, OpenRouter and the nine CLIs stay available.
     [ "$(printf '%s\n' "$plain" | grep -c 'Inference blocked' || true)" -eq 1 ]
@@ -457,7 +491,7 @@ plain_output() {
     export COUNCIL_FAKE_CHAT_BODY='{"error":{"message":"Your organization has no prepaid credits remaining.","type":"insufficient_quota","code":"credit_balance_exhausted"}}'
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
-    [[ "$(plain_output)" == *"OpenAI        ✗  Inference blocked (HTTP 429)"* ]]
+    [[ "$(plain_output)" == *"OpenAI        openai         ✗  Inference blocked (HTTP 429)"* ]]
 }
 
 # The one xAI shape seen in the wild (xAI documents none): a 403, which without
@@ -470,7 +504,7 @@ plain_output() {
     [ "$status" -eq 0 ]
     local plain
     plain=$(plain_output)
-    [[ "$plain" == *"Grok          ✗  Inference blocked (HTTP 403)"* ]]
+    [[ "$plain" == *"Grok          grok           ✗  Inference blocked (HTTP 403)"* ]]
     [ "$(printf '%s\n' "$plain" | grep -c 'Inference blocked' || true)" -eq 1 ]
 }
 
@@ -482,7 +516,7 @@ plain_output() {
     [ "$status" -eq 0 ]
     local plain
     plain=$(plain_output)
-    [[ "$plain" == *"Kimi          ✗  Inference blocked (HTTP 429)"* ]]
+    [[ "$plain" == *"Kimi          kimi           ✗  Inference blocked (HTTP 429)"* ]]
     [ "$(printf '%s\n' "$plain" | grep -c 'Inference blocked' || true)" -eq 1 ]
 }
 
@@ -495,7 +529,7 @@ plain_output() {
     local plain
     plain=$(plain_output)
     [ "$(printf '%s\n' "$plain" | grep -c 'Inference blocked (HTTP 402)' || true)" -eq 4 ]
-    [[ "$plain" == *"Perplexity    ✓  Connected"* ]]
+    [[ "$plain" == *"Perplexity    perplexity     ✓  Connected"* ]]
     [[ "$plain" == *"11/15 providers available"* ]]
 }
 
@@ -509,7 +543,7 @@ plain_output() {
     plain=$(plain_output)
     # The key works, so the provider still counts; the row says what is unproven.
     [ "$(printf '%s\n' "$plain" | grep -c 'Connected .*inference unverified (HTTP 400)' || true)" -eq 4 ]
-    [[ "$plain" == *"OpenAI        ✓  Connected ("*"ms)"*"· inference unverified (HTTP 400)"* ]]
+    [[ "$plain" == *"OpenAI        openai         ✓  Connected ("*"ms)"*"· inference unverified (HTTP 400)"* ]]
     [[ "$plain" == *"15/15 providers available"* ]]
     [[ "$plain" != *"Inference blocked"* ]]
 }

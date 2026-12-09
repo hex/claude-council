@@ -31,6 +31,9 @@ before spawning anything:
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/query-council.sh" --list-default 2>&1 | head -1
 ```
 
+If it prints a line starting `Error:` (such as `unknown provider` for a
+`COUNCIL_PROVIDERS` entry that is not a seat), show the user that line and stop.
+
 If that lists one or more providers and the user did **not** ask for `--local`,
 **STOP** — do not spawn local members. Run the standard cross-vendor flow
 (`council-execution`) so the real providers answer, since same-model role-play is

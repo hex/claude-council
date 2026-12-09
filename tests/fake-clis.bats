@@ -1194,6 +1194,190 @@ credentials -> $abs/credentials"
     echo "$output" | jq -e '.round1 | has("antigravity")' >/dev/null
 }
 
+# A providers dir of stub seats, one per name given, each logging its name to
+# SEAT_CALLS when run, so a test can see which seats a roster actually ran.
+seat_stub_dir() {
+    SEAT_DIR="${BATS_TEST_TMPDIR}/seats"
+    SEAT_CALLS="${BATS_TEST_TMPDIR}/seat-calls.log"
+    mkdir -p "$SEAT_DIR"
+    : > "$SEAT_CALLS"
+    local name
+    for name in "$@"; do
+        cat > "$SEAT_DIR/${name}.sh" <<EOF
+#!/bin/bash
+echo "${name}" >> "${SEAT_CALLS}"
+echo "answer from ${name}"
+EOF
+        chmod +x "$SEAT_DIR/${name}.sh"
+    done
+}
+
+# Runs query-council.sh against the stub seats, with any arguments given.
+run_seat_council() {
+    run --separate-stderr env PROVIDERS_DIR="$SEAT_DIR" \
+        bash "${SCRIPTS_DIR}/query-council.sh" --no-cache --no-pane --no-auto-context "$@"
+}
+
+@test "provider roster: codex-cli names the codex seat" {
+    # claude-cli, grok-cli and kimi-cli are seat names, so codex-cli is the
+    # name a user guesses for the codex CLI seat.
+    seat_stub_dir codex
+    run_seat_council --providers=codex-cli "ping"
+    [ "$status" -eq 0 ]
+    [ "$(jq -c '.round1 | keys' <<<"$output")" = '["codex"]' ]
+    [ "$(cat "$SEAT_CALLS")" = "codex" ]
+
+    COUNCIL_PROVIDERS=codex-cli run_seat_council --list-default
+    [ "$status" -eq 0 ]
+    [ "$output" = "codex" ]
+}
+
+@test "provider roster: a seat named twice, directly or by alias, sits once" {
+    # Two seats of one name would share one result file and one cache key.
+    seat_stub_dir codex
+    local roster
+    for roster in codex,codex-cli codex,codex; do
+        run_seat_council --providers="$roster" "ping"
+        [ "$status" -eq 0 ]
+        [ "$(jq -c '.round1 | keys' <<<"$output")" = '["codex"]' ]
+    done
+    # One call per run, not two.
+    [ "$(cat "$SEAT_CALLS")" = $'codex\ncodex' ]
+
+    COUNCIL_PROVIDERS=codex,codex-cli run_seat_council --list-default
+    [ "$status" -eq 0 ]
+    [ "$output" = "codex" ]
+}
+
+@test "provider roster: an unknown name fails before any seat runs, naming the closest real seat" {
+    seat_stub_dir codex gemini
+    run_seat_council --providers=codex,codexx,zzzz "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'codexx' in --providers (did you mean 'codex'?)
+Error: unknown provider 'zzzz' in --providers
+  Known providers: codex, gemini" ]
+    [ -z "$output" ]
+    # codex is a real seat, and it must not have run either.
+    [ ! -s "$SEAT_CALLS" ]
+}
+
+@test "provider roster: a path-shaped name is not a seat, even one that reaches a seat's script" {
+    seat_stub_dir codex
+    local pathlike="../${SEAT_DIR##*/}/codex"
+    run_seat_council --providers="$pathlike" "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider '$pathlike' in --providers
+  Known providers: codex" ]
+    [ ! -s "$SEAT_CALLS" ]
+}
+
+@test "provider roster: an unknown name is matched to the seat it most likely meant" {
+    run --separate-stderr bash -c "
+        set -euo pipefail
+        export PROVIDERS_DIR='${PROVIDERS_DIR_REAL}'
+        source '${PROVIDERS_LIB}'
+        reject_unknown_providers --providers codexx gemni claude gemini-cli CODEX codex_cli Gemini GROK GROK_CLI kimi.cli
+    "
+    [ "$status" -eq 1 ]
+    [ "${#stderr_lines[@]}" -eq 11 ]
+    [ "${stderr_lines[0]}" = "Error: unknown provider 'codexx' in --providers (did you mean 'codex'?)" ]
+    [ "${stderr_lines[1]}" = "Error: unknown provider 'gemni' in --providers (did you mean 'gemini'?)" ]
+    [ "${stderr_lines[2]}" = "Error: unknown provider 'claude' in --providers (did you mean 'claude-cli'?)" ]
+    [ "${stderr_lines[3]}" = "Error: unknown provider 'gemini-cli' in --providers (did you mean 'gemini'?)" ]
+    # Case, an underscore or a dot is the likeliest slip of all.
+    [ "${stderr_lines[4]}" = "Error: unknown provider 'CODEX' in --providers (did you mean 'codex'?)" ]
+    [ "${stderr_lines[5]}" = "Error: unknown provider 'codex_cli' in --providers (did you mean 'codex'?)" ]
+    [ "${stderr_lines[6]}" = "Error: unknown provider 'Gemini' in --providers (did you mean 'gemini'?)" ]
+    # A seat with a -cli twin is matched to itself, not to the twin.
+    [ "${stderr_lines[7]}" = "Error: unknown provider 'GROK' in --providers (did you mean 'grok'?)" ]
+    [ "${stderr_lines[8]}" = "Error: unknown provider 'GROK_CLI' in --providers (did you mean 'grok-cli'?)" ]
+    [ "${stderr_lines[9]}" = "Error: unknown provider 'kimi.cli' in --providers (did you mean 'kimi-cli'?)" ]
+}
+
+@test "provider roster: known seats are listed by name, and a tie goes to the first" {
+    # The glob lists grok-cli.sh before grok.sh; a reader scans for grok first.
+    # kimi-c is two edits from both kimi and kimi-cli.
+    seat_stub_dir grok-cli grok kimi-cli kimi
+    run_seat_council --providers=kimi-c "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'kimi-c' in --providers (did you mean 'kimi'?)
+  Known providers: grok, grok-cli, kimi, kimi-cli" ]
+}
+
+@test "provider roster: a very long unknown name gets no suggestion and fails promptly" {
+    seat_stub_dir codex
+    local long rc=0 ticks=0 pid
+    long=$(printf 'a%.0s' {1..300})
+    env PROVIDERS_DIR="$SEAT_DIR" bash "${SCRIPTS_DIR}/query-council.sh" --no-cache --no-pane \
+        --no-auto-context --providers="$long" "ping" 2>"${BATS_TEST_TMPDIR}/stderr" &
+    pid=$!
+    # Bounded by ticks rather than by the clock, so a hang fails the test
+    # instead of stalling it: 50 ticks of 0.2s.
+    while kill -0 "$pid" 2>/dev/null; do
+        if (( ticks >= 50 )); then
+            kill "$pid"
+            echo "still running after $ticks ticks"
+            return 1
+        fi
+        ticks=$(( ticks + 1 ))
+        sleep 0.2
+    done
+    wait "$pid" || rc=$?
+    [ "$rc" -eq 1 ]
+    [ "$(cat "${BATS_TEST_TMPDIR}/stderr")" = "Error: unknown provider '$long' in --providers
+  Known providers: codex" ]
+}
+
+@test "provider roster: an unknown name in COUNCIL_PROVIDERS fails the query, unless --providers overrides it" {
+    seat_stub_dir codex gemini
+    COUNCIL_PROVIDERS=codexx run_seat_council "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'codexx' in COUNCIL_PROVIDERS (did you mean 'codex'?)
+  Known providers: codex, gemini" ]
+    [ ! -s "$SEAT_CALLS" ]
+
+    # The flag replaces the standing roster, so the roster is not consulted.
+    COUNCIL_PROVIDERS=codexx run_seat_council --providers=codex "ping"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$SEAT_CALLS")" = "codex" ]
+}
+
+@test "provider roster: the list views fail on an unknown name in COUNCIL_PROVIDERS" {
+    # They promise what a default query would run, and that query would fail.
+    seat_stub_dir codex gemini
+    local view
+    for view in --list-default --list-default-models --list-available; do
+        COUNCIL_PROVIDERS=codexx run_seat_council "$view"
+        [ "$status" -eq 1 ] || { echo "$view exited $status"; return 1; }
+        [ -z "$output" ] || { echo "$view printed: $output"; return 1; }
+        [ "$stderr" = "Error: unknown provider 'codexx' in COUNCIL_PROVIDERS (did you mean 'codex'?)
+  Known providers: codex, gemini" ]
+    done
+}
+
+@test "provider roster: a seat whose script is present but not executable still falls back to its API sibling" {
+    local fakedir="${BATS_TEST_TMPDIR}/not-executable"
+    mkdir -p "$fakedir"
+    # No shebang and no execute bit: Git Bash counts a file that starts with #!
+    # as executable whatever its mode.
+    echo 'echo unreachable' > "$fakedir/antigravity.sh"
+    cat > "$fakedir/gemini.sh" <<'EOF'
+#!/bin/bash
+echo "FALLBACK-GEMINI-ANSWER"
+EOF
+    chmod +x "$fakedir/gemini.sh"
+    run --separate-stderr env PROVIDERS_DIR="$fakedir" GEMINI_API_KEY="example-key" \
+        bash "${SCRIPTS_DIR}/query-council.sh" --no-cache --no-pane --no-auto-context \
+        --providers=antigravity "ping"
+    [ "$status" -eq 0 ]
+    local slot
+    slot=$(jq -c '.round1.antigravity' <<<"$output")
+    [ "$(jq -r '.status' <<<"$slot")" = "success" ]
+    [ "$(jq -r '.fallback' <<<"$slot")" = "gemini" ]
+    [ "$(jq -r '.fallback_reason' <<<"$slot")" = "Script not found or not executable" ]
+    [[ "$(jq -r '.response' <<<"$slot")" == *"FALLBACK-GEMINI-ANSWER"* ]]
+}
+
 @test "--list-available reports the same default set as --list-default when a roster is pinned" {
     run bash -c "
         set -euo pipefail
