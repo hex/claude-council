@@ -1271,6 +1271,41 @@ Error: unknown provider 'zzzz' in --providers
     [ ! -s "$SEAT_CALLS" ]
 }
 
+@test "provider roster: any seat discovery lists is a seat --providers takes" {
+    # Discovery seats every <name>.sh in the providers dir, whatever its case,
+    # underscores or digits, so --providers takes the same names. A near
+    # spelling is still not a seat, and the error names the one it meant.
+    seat_stub_dir my_seat Foo2
+    MY_SEAT_API_KEY=example-key FOO2_API_KEY=example-key run_seat_council --list-default
+    [ "$status" -eq 0 ]
+    [ "$output" = "Foo2 my_seat" ]
+
+    run_seat_council --providers=my_seat,Foo2 "ping"
+    [ "$status" -eq 0 ]
+    [ "$(jq -c '.round1 | keys' <<<"$output")" = '["Foo2","my_seat"]' ]
+    [ "$(LC_ALL=C sort "$SEAT_CALLS")" = $'Foo2\nmy_seat' ]
+
+    : > "$SEAT_CALLS"
+    run_seat_council --providers=foo2,my-seat "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'foo2' in --providers (did you mean 'Foo2'?)
+Error: unknown provider 'my-seat' in --providers (did you mean 'my_seat'?)
+  Known providers: Foo2, my_seat" ]
+    [ ! -s "$SEAT_CALLS" ]
+}
+
+@test "provider roster: a script whose name cannot prefix a variable is not a seat" {
+    # A seat's name becomes the prefix of its _API_KEY and _MODEL variables,
+    # so a.b.sh or 9x.sh can never sit; --providers refuses the name up front.
+    seat_stub_dir my_seat a.b 9x
+    run_seat_council --providers=a.b,9x "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'a.b' in --providers
+Error: unknown provider '9x' in --providers
+  Known providers: my_seat" ]
+    [ ! -s "$SEAT_CALLS" ]
+}
+
 @test "provider roster: an unknown name is matched to the seat it most likely meant" {
     run --separate-stderr bash -c "
         set -euo pipefail

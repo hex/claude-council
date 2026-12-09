@@ -72,7 +72,12 @@ any provider questions:
    is not passed, the local-council skill asks the user how many members to
    convene before spawning them.
 
-2. **Otherwise, check what providers are configured:**
+2. **If `--providers` is in $ARGUMENTS → skip the `--list-default` check**
+   and continue with the normal flow. A query with `--providers` never reads
+   `COUNCIL_PROVIDERS`, and the query itself refuses a name in `--providers`
+   that is not a seat.
+
+3. **Otherwise, check what providers are configured:**
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/query-council.sh" --list-default 2>&1 | head -1
    ```

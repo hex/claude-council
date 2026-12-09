@@ -19,6 +19,7 @@ Present the script output directly - it includes formatted status for each provi
 - Connection status (connected, timeout, auth error, inference blocked, rate limited, not configured), and "inference unverified" after the model when the chat probe got an answer it did not recognise
 - Response time in milliseconds
 - Configured model name
+- Seat name, dim, beside each label: the name `--providers` takes (the Codex CLI row reads `codex`)
 - Per-provider fix command for anything not available
 - Summary of available providers
 

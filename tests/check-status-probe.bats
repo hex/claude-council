@@ -40,6 +40,8 @@ setup() {
     [ "$max_tokens" -le 32 ]
     # /chat/completions answers 403 chat_completions_not_available since 2026-09-27
     grep -qxF 'https://api.perplexity.ai/v1/agent' "$CS_ARGV_FILE"
+    # Perplexity attributes the request to the council by this header
+    grep -qxF 'X-Pplx-Integration: claude-council' "$CS_ARGV_FILE"
     # A GET on a POST endpoint answers 405, rendering a working key as broken
     grep -qxF -- '-X' "$CS_ARGV_FILE"
     grep -qxF -- 'POST' "$CS_ARGV_FILE"
