@@ -4,7 +4,7 @@ All notable changes to claude-council are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
-## Unreleased
+## 2026.12.2
 
 ### Fixed
 - A provider name that is not a seat, in `--providers` or `COUNCIL_PROVIDERS`, now stops the run before any seat starts, with an error that names the closest seat when one is near, such as `unknown provider 'codexx' in --providers (did you mean 'codex'?)`, and lists the seats that have a script. The run used to start and the seat failed on its own with "Script not found or not executable". `--list-default`, `--list-default-models` and `--list-available` fail the same way on such a `COUNCIL_PROVIDERS`. Any `openrouter-N` name passes the check, so a number past the end of the `OPENROUTER_MODELS` roster is not caught. (#101)
