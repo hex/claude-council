@@ -24,8 +24,11 @@ a default way to "use the council". Only proceed if one of these holds:
 2. There are no configured providers and the user accepted the local-council
    offer.
 
-If you reached this skill any other way, verify providers are actually absent
-before spawning anything:
+If you reached this skill any other way and the user passed `--providers`,
+**STOP** and run the standard cross-vendor flow (`council-execution`) with
+those seats. The `--list-default` check reads only the default seats, which
+that query never uses. Otherwise, verify providers are actually absent before spawning
+anything:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/query-council.sh" --list-default 2>&1 | head -1
