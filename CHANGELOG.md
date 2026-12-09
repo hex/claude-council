@@ -13,6 +13,7 @@ to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 ### Changed
 - In `--providers` and `COUNCIL_PROVIDERS` the codex seat answers to `codex-cli`, matching `claude-cli`, `grok-cli` and `kimi-cli`. (#101)
 - `/claude-council:status` shows each seat's name, the one `--providers` takes, beside its label: the Codex CLI row reads `codex`. (#101)
+- The perplexity seat and the status check's Perplexity probe send an `X-Pplx-Integration: claude-council` header with each request. (#103)
 
 ## 2026.12.1
 
