@@ -9,7 +9,9 @@ Read this before the first question about your code.
 - Your question goes to every selected provider. A command-line seat sends it
   to that tool's vendor; an API seat sends it to the vendor's API. OpenRouter sends it
   to OpenRouter and the upstream serving the model. Ollama keeps it on the
-  machine when you use a local model.
+  machine when you use a local model. Every Perplexity request, from the seat
+  and from the `/claude-council:status` probe, carries the header
+  `X-Pplx-Integration: claude-council`.
 - Relevant files go with it. The council picks up to five files that match
   your question, about 10,000 tokens, and lists them before sending.
   `--no-auto-context` turns that off. `--file=` replaces the selection with
@@ -137,7 +139,7 @@ claude --plugin-dir /path/to/claude-council    # repo root; loaded for this sess
 
 | Flag | Description |
 |------|-------------|
-| `--providers=list` | Query specific providers (e.g., `gemini,openai,codex`). Naming one in plain words works too: "check with grok" runs the council with that provider alone. There is no `--grok` style flag. A name that is not a seat stops the run before any seat starts, naming the closest seat. The codex seat answers to `codex-cli` too. `/claude-council:status` shows each seat's name beside its label |
+| `--providers=list` | Query specific providers (e.g., `gemini,openai,codex`). Naming one in plain words works too: "check with grok" runs the council with that provider alone. There is no `--grok` style flag. A name that is not a seat stops the run before any seat starts, and the error names the closest seat when one is near. The codex seat answers to `codex-cli` too. `/claude-council:status` shows each seat's name beside its label |
 | `--roles=list` | Assign roles (e.g., `security,performance`, a preset like `balanced`, or `provider=role` pairs) |
 | `--debate` | Enable two-round debate mode |
 | `--file=path` | Include specific file in context |
@@ -485,7 +487,7 @@ Grok's token accounting depends on the model: `grok-build` counts thinking token
 
 ## Perplexity Search Features
 
-The Perplexity seat uses the Agent API (`/v1/agent`) with its `web_search` tool, so answers are web-grounded with inline citations. Sonar Chat Completions ended on 2026-09-27. The seat refuses an old `sonar-*` model id before any request and names the preset to use instead.
+The Perplexity seat uses the Agent API (`/v1/agent`) with its `web_search` tool, so answers are web-grounded with inline citations. Sonar Chat Completions ended on 2026-09-27. The seat refuses an old `sonar-*` model id before any request and names the preset to use instead. Each request from the seat and from the `/claude-council:status` probe carries the header `X-Pplx-Integration: claude-council`.
 
 ```bash
 # Filter search results by recency: day, week, month, year

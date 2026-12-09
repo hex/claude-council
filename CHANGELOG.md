@@ -7,7 +7,7 @@ to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 ## Unreleased
 
 ### Fixed
-- A provider name that is not a seat, in `--providers` or `COUNCIL_PROVIDERS`, now stops the run before any seat starts, with an error that names the closest seat, such as `unknown provider 'codexx' in --providers (did you mean 'codex'?)`, and lists the seats that have a script. The run used to start and the seat failed on its own with "Script not found or not executable". `--list-default`, `--list-default-models` and `--list-available` fail the same way on such a `COUNCIL_PROVIDERS`. (#101)
+- A provider name that is not a seat, in `--providers` or `COUNCIL_PROVIDERS`, now stops the run before any seat starts, with an error that names the closest seat, such as `unknown provider 'codexx' in --providers (did you mean 'codex'?)`, and lists the seats that have a script. The run used to start and the seat failed on its own with "Script not found or not executable". `--list-default`, `--list-default-models` and `--list-available` fail the same way on such a `COUNCIL_PROVIDERS`. Any `openrouter-N` name passes the check, so a number past the end of the `OPENROUTER_MODELS` roster is not caught. (#101)
 - A seat named twice in `--providers` or `COUNCIL_PROVIDERS` sits once instead of running twice into one result.
 
 ### Changed

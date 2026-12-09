@@ -1033,7 +1033,7 @@ claude-council/
 │       ├── model_fallback.sh    # Fallback model per provider + TTL-cached unavailable verdicts
 │       ├── pane-watcher.sh      # Runs in the tmux pane: streams status + rendered responses, re-renders them all on resize, offers a retry of failed providers
 │       ├── prompts.sh           # Template loading + {{VAR}} interpolation
-│       ├── providers.sh         # Discovery, CLI-prefers-API policy, vendor display, model resolution from each CLI's own config
+│       ├── providers.sh         # Discovery, CLI-prefers-API policy, seat-name parsing (codex-cli → codex, duplicates dropped), the unknown-name check, vendor display, model resolution from each CLI's own config
 │       ├── render.pl            # Dependency-free markdown renderer (perl fallback)
 │       ├── render.py            # Council-tuned Rich markdown renderer
 │       ├── retry.sh             # Retry with backoff + off-argv secret config
