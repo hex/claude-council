@@ -325,12 +325,14 @@ provider_script_path() {
 # its API sibling at query time. The name is compared with the names the
 # directory listing gives, never joined into a path, so a path such as
 # ../x/codex cannot reach a script, and CODEX is not codex on a filesystem that
-# ignores case. Whitespace is refused because a roster is split on it. The
+# ignores case. The name must also start with a letter and hold only letters,
+# digits, _ and -, because it becomes the prefix of the seat's _API_KEY and
+# _MODEL variables; that refuses whitespace, which a roster is split on. The
 # name-to-script mapping is provider_script_path's, spelled out here so
 # checking a roster costs no subshell per name; only a name with no script
 # pays one, for the sibling lookup.
 provider_known() {
-    [[ -n "$1" && "$1" != *[[:space:]]* ]] || return 1
+    [[ "$1" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] || return 1
     local script="$1" path
     router_seat_index "$1" >/dev/null && script=openrouter
     for path in "${PROVIDERS_DIR}"/*.sh; do
@@ -419,6 +421,7 @@ reject_unknown_providers() {
         [[ -f "$script" ]] || continue
         name="${script##*/}"
         name="${name%.sh}"
+        provider_known "$name" || continue
         i=${#known[@]}
         while (( i > 0 )) && [[ "${known[i-1]}" > "$name" ]]; do
             known[i]="${known[i-1]}"

@@ -1294,6 +1294,18 @@ Error: unknown provider 'my-seat' in --providers (did you mean 'my_seat'?)
     [ ! -s "$SEAT_CALLS" ]
 }
 
+@test "provider roster: a script whose name cannot prefix a variable is not a seat" {
+    # A seat's name becomes the prefix of its _API_KEY and _MODEL variables,
+    # so a.b.sh or 9x.sh can never sit; --providers refuses the name up front.
+    seat_stub_dir my_seat a.b 9x
+    run_seat_council --providers=a.b,9x "ping"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: unknown provider 'a.b' in --providers
+Error: unknown provider '9x' in --providers
+  Known providers: my_seat" ]
+    [ ! -s "$SEAT_CALLS" ]
+}
+
 @test "provider roster: an unknown name is matched to the seat it most likely meant" {
     run --separate-stderr bash -c "
         set -euo pipefail
