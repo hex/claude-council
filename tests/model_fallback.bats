@@ -294,3 +294,10 @@ mf() {
         model_unavailable_cached grok grok-4.5 abc123'
     [ "$status" -eq 1 ]
 }
+
+@test "verdict cache: a verdict stays fresh under a jq that ends its lines with CRLF" {
+    install_crlf_jq
+    mf 'model_unavailable_remember grok grok-4.5 abc123
+        PATH="$CRLF_BIN:$PATH" model_unavailable_cached grok grok-4.5 abc123'
+    [ "$status" -eq 0 ]
+}

@@ -72,6 +72,8 @@ model_unavailable_cached() {
     # evaluate as an expression. Treat it, or one in the future, as stale and
     # re-probe.
     raw=$(jq -r '.checked_at // empty' "$file" 2>/dev/null) || return 1
+    # jq's Windows build ends its lines with \r\n.
+    raw=${raw%$'\r'}
     ts=$(whole_number "$raw") || return 1
     now=$(date +%s)
     (( ts <= now )) || return 1

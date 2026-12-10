@@ -42,6 +42,8 @@ cache_key() {
 cache_entry_age() {
     local raw timestamp
     raw=$(jq -r '.timestamp // empty' "$1" 2>/dev/null) || return 1
+    # jq's Windows build ends its lines with \r\n.
+    raw=${raw%$'\r'}
     timestamp=$(whole_number "$raw") || return 1
     (( timestamp <= $2 )) || return 1
     echo "$(( $2 - timestamp ))"

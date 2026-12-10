@@ -1030,7 +1030,7 @@ env_reporting_provider() {
     # subscript, so it is checked before the run rather than at its end.
     write_stub alpha
     local value
-    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    value=$(printf 'PATH[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
     COUNCIL_ATTENTION_THRESHOLD="$value" run_council --providers=alpha -- "question"
     [ "$status" -eq 1 ]
     [ "$stderr" = "Error: COUNCIL_ATTENTION_THRESHOLD needs a whole number, got: ${value}" ]

@@ -317,3 +317,10 @@ plant_entry() {
     run cache_valid broken
     [ "$status" -eq 1 ]
 }
+
+@test "cache_valid: an entry stays valid under a jq that ends its lines with CRLF" {
+    cache_set crlfkey "prompt" "model" "question" "response"
+    install_crlf_jq
+    PATH="$CRLF_BIN:$PATH" run cache_valid crlfkey
+    [ "$status" -eq 0 ]
+}

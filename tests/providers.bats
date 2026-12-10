@@ -1411,7 +1411,7 @@ run_e2e() {
     # bump_for_reasoning multiplies it, and bash runs a $(...) inside an array
     # subscript when arithmetic evaluates a value.
     local value
-    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    value=$(printf 'PATH[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
     FAKE_BODY='{"choices":[{"message":{"content":"x"}}]}'
     run_provider openrouter.sh "hi" OPENROUTER_API_KEY=k COUNCIL_MAX_TOKENS="$value"
     [ "$status" -eq 1 ]
