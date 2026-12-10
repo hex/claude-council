@@ -242,3 +242,46 @@ CURL
     [ -f "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" ]
     [ "$(tail -1 "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" | jq -r .bin)" = "cursor-agent" ]
 }
+
+# max_iterations, the counter and COUNCIL_TIMEOUT all reach bash arithmetic, and
+# bash runs a $(...) inside an array subscript there. The config sits in the
+# project, so a cloned repository chooses it.
+arithmetic_payload() {
+    printf 'COUNT[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran"
+}
+
+@test "stop-gate: a max_iterations that is not a whole number allows the stop and runs nothing" {
+    jq -n --arg m "$(arithmetic_payload)" '{enabled: true, provider: "codex", max_iterations: $m}' \
+        > "$REPO/.claude/council-stop-gate.json"
+    dirty_diff
+    export COUNCIL_FAKE_BEHAVIOR=block-verdict
+    run bash "$GATE" <<< "$(stop_event)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+    [ ! -f "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" ]
+}
+
+@test "stop-gate: a counter file that is not a whole number allows the stop and runs nothing" {
+    enable_gate
+    dirty_diff
+    mkdir -p "$COUNCIL_JOBS_DIR"
+    arithmetic_payload > "$COUNCIL_JOBS_DIR/stop-gate-test-session.count"
+    export COUNCIL_FAKE_BEHAVIOR=block-verdict
+    run bash "$GATE" <<< "$(stop_event)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+    [ ! -f "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" ]
+}
+
+@test "stop-gate: a COUNCIL_TIMEOUT that is not a whole number allows the stop and runs nothing" {
+    enable_gate
+    dirty_diff
+    export COUNCIL_FAKE_BEHAVIOR=block-verdict
+    COUNCIL_TIMEOUT="$(arithmetic_payload)" run bash "$GATE" <<< "$(stop_event)"
+    [ "$status" -eq 0 ]
+    [ "$output" = "" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+    [ ! -f "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" ]
+}

@@ -5,6 +5,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/lib/count.sh"
 
 # jq drives config and event parsing; without it the gate can't function, so
 # fail open (allow the stop) rather than trap the user at every turn end.
@@ -23,6 +24,9 @@ IFS=$'\t' read -r ENABLED PROVIDER MAX_ITER < <(
     jq -r '[(.enabled // false), (.provider // "codex"), (.max_iterations // 1)] | @tsv' "$CONFIG" 2>/dev/null | tr -d '\r'
 ) || true
 [[ "$ENABLED" == "true" ]] || exit 0
+# The config sits in the project, so a cloned repository chooses max_iterations;
+# anything but plain digits is a malformed config.
+MAX_ITER=$(whole_number "$MAX_ITER") || exit 0
 
 # The provider name is interpolated into a script path and then executed, so
 # constrain it to the known set — a config value like "../../evil" must never
@@ -42,7 +46,9 @@ IFS=$'\t' read -r ACTIVE SESSION_ID < <(
 source "${SCRIPT_DIR}/lib/jobs.sh"
 COUNTER="$(jobs_state_dir)/stop-gate-${SESSION_ID}.count"
 COUNT=0
-[[ -f "$COUNTER" ]] && COUNT=$(cat "$COUNTER")
+if [[ -f "$COUNTER" ]]; then
+    COUNT=$(whole_number "$(cat "$COUNTER")") || exit 0
+fi
 if (( COUNT >= MAX_ITER )); then
     exit 0
 fi
@@ -61,6 +67,7 @@ PROMPT=$(interpolate_template "$TEMPLATE" "DIFF=$DIFF")
 # provider fails open — allowing the stop — instead of being killed mid-review
 # by the harness and stalling every turn end for the full budget.
 : "${COUNCIL_TIMEOUT:=300}"
+COUNCIL_TIMEOUT=$(whole_number "$COUNCIL_TIMEOUT") || exit 0
 if (( COUNCIL_TIMEOUT > 90 )); then COUNCIL_TIMEOUT=90; fi
 export COUNCIL_TIMEOUT
 
