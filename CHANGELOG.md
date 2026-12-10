@@ -4,7 +4,7 @@ All notable changes to claude-council are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
-## Unreleased
+## 2026.12.3
 
 ### Security
 - A file in the project could run a command through bash arithmetic, which evaluates a value as an expression and runs a `$(...)` inside an array subscript. A repository that shipped `.claude/council-stop-gate.json` with such a `max_iterations` ran it when a turn ended, for anyone with the plugin installed and no seat set up; an entry under `.claude/council-cache` with such a `timestamp` ran it on the next council query that used the cache, as queries do by default. The stop gate's `max_iterations` and per-session counter, a cache entry's `timestamp` and a model verdict's `checked_at` now pass only as 1 to 18 plain digits, read in base 10. A gate config with any other `max_iterations` is off (a missing, `null` or `false` one still counts as 1), any other counter allows the stop, and a cache entry or verdict with any other timestamp, or one in the future, counts as expired. Reported by bnmani. (`GHSA-7pfw-58m6-2r49`)
