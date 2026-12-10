@@ -3,6 +3,7 @@
 # ABOUTME: Validates caching, TTL, key generation, and cache operations
 
 load test_helper
+bats_require_minimum_version 1.5.0
 
 setup() {
     mkdir -p "$TEST_CACHE_DIR"
@@ -252,4 +253,61 @@ teardown() {
     ensure_cache_dir
 
     [ -d "$TEST_CACHE_DIR" ]
+}
+
+# ============================================================================
+# Values that reach arithmetic
+# ============================================================================
+# A timestamp and the TTL reach bash arithmetic, which runs a $(...) inside an
+# array subscript. The cache sits in the project, so a cloned repository can
+# ship entries.
+
+arithmetic_payload() {
+    printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran"
+}
+
+# Writes an entry with the given timestamp, a JSON value
+plant_entry() {
+    jq -n --argjson ts "$2" '{provider: "gemini", model: "m", prompt: "p", response: "planted", timestamp: $ts}' \
+        > "${TEST_CACHE_DIR}/$1.json"
+}
+
+@test "cache_valid: an entry whose timestamp is not a whole number is invalid and runs nothing" {
+    plant_entry planted "$(jq -n --arg p "$(arithmetic_payload)" '$p')"
+    run cache_valid planted
+    [ "$status" -eq 1 ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+}
+
+@test "cache_valid: an entry stamped in the future is invalid" {
+    plant_entry planted "$(( $(date +%s) + 3600 ))"
+    run cache_valid planted
+    [ "$status" -eq 1 ]
+}
+
+@test "cache_prune: removes an entry whose timestamp is not a whole number, runs nothing, keeps fresh ones" {
+    plant_entry planted "$(jq -n --arg p "$(arithmetic_payload)" '$p')"
+    cache_set fresh gemini model prompt response
+    run cache_prune
+    [ "$status" -eq 0 ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+    [ ! -f "${TEST_CACHE_DIR}/planted.json" ]
+    [ -f "${TEST_CACHE_DIR}/fresh.json" ]
+}
+
+@test "cache_stats: counts an entry whose timestamp is not a whole number as expired and runs nothing" {
+    plant_entry planted "$(jq -n --arg p "$(arithmetic_payload)" '$p')"
+    run cache_stats
+    [ "$output" = "Cache: 0 valid, 1 expired, 1 total" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+}
+
+@test "cache.sh: a COUNCIL_CACHE_TTL that is not a whole number stops with its name and runs nothing" {
+    cache_set fresh gemini model prompt response
+    local value
+    value=$(arithmetic_payload)
+    COUNCIL_CACHE_TTL="$value" run --separate-stderr "$HOST_BASH" -c "source '${LIB_DIR}/cache.sh'; cache_valid fresh"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: COUNCIL_CACHE_TTL needs a whole number, got: ${value}" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
 }

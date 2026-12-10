@@ -3,10 +3,11 @@
 # ABOUTME: Stores responses by prompt+provider+model+verbosity hash with TTL
 
 source "$(dirname "${BASH_SOURCE[0]}")/hash.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/count.sh"
 
 # Cache directory (relative to project root)
 COUNCIL_CACHE_DIR="${COUNCIL_CACHE_DIR:-.claude/council-cache}"
-COUNCIL_CACHE_TTL="${COUNCIL_CACHE_TTL:-3600}"  # Default 1 hour in seconds
+COUNCIL_CACHE_TTL=$(whole_number_setting COUNCIL_CACHE_TTL "${COUNCIL_CACHE_TTL:-3600}") || exit 1  # Default 1 hour in seconds
 
 # Ensure cache directory exists. Also drops a self-ignoring .gitignore so cached
 # entries — which embed full prompts and any --file contents — never land in a
@@ -33,6 +34,18 @@ cache_key() {
     printf '%s' "${provider}:${model}:${verbosity}:${tokens}:${image}:${prompt}" | sha256_hex
 }
 
+# Prints how many seconds ago <cache_file> was written; returns 1 when its
+# timestamp is not plain digits or lies in the future. The cache sits in the
+# project, so an entry is data a cloned repository can ship, and its timestamp
+# reaches arithmetic only through whole_number.
+# Usage: age=$(cache_entry_age <cache_file> <now>) || <treat as expired>
+cache_entry_age() {
+    local timestamp
+    timestamp=$(whole_number "$(jq -r '.timestamp // empty' "$1" 2>/dev/null)") || return 1
+    (( timestamp <= $2 )) || return 1
+    echo "$(( $2 - timestamp ))"
+}
+
 # Check if cache entry exists and is valid
 # Usage: cache_valid <key>
 # Returns 0 if valid, 1 if expired/missing
@@ -42,11 +55,9 @@ cache_valid() {
 
     [[ -f "$cache_file" ]] || return 1
 
-    local timestamp
-    timestamp=$(jq -r '.timestamp // 0' "$cache_file" 2>/dev/null)
-    local now
+    local now age
     now=$(date +%s)
-    local age=$((now - timestamp))
+    age=$(cache_entry_age "$cache_file" "$now") || return 1
 
     [[ $age -lt $COUNCIL_CACHE_TTL ]]
 }
@@ -110,10 +121,8 @@ cache_prune() {
 
     for cache_file in "${COUNCIL_CACHE_DIR}"/*.json; do
         [[ -f "$cache_file" ]] || continue
-        local timestamp
-        timestamp=$(jq -r '.timestamp // 0' "$cache_file" 2>/dev/null)
-        local age=$((now - timestamp))
-        if [[ $age -ge $COUNCIL_CACHE_TTL ]]; then
+        local age
+        if ! age=$(cache_entry_age "$cache_file" "$now") || [[ $age -ge $COUNCIL_CACHE_TTL ]]; then
             rm -f "$cache_file"
         fi
     done
@@ -131,10 +140,8 @@ cache_stats() {
     for cache_file in "${COUNCIL_CACHE_DIR}"/*.json; do
         [[ -f "$cache_file" ]] || continue
         ((total++))
-        local timestamp
-        timestamp=$(jq -r '.timestamp // 0' "$cache_file" 2>/dev/null)
-        local age=$((now - timestamp))
-        if [[ $age -lt $COUNCIL_CACHE_TTL ]]; then
+        local age
+        if age=$(cache_entry_age "$cache_file" "$now") && [[ $age -lt $COUNCIL_CACHE_TTL ]]; then
             ((valid++))
         else
             ((expired++))
