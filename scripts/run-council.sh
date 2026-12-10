@@ -7,10 +7,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/jobs.sh"
 
-# jobs_prune refuses this too, but by then --async has started the worker, so
-# check it before any job exists.
-whole_number_setting COUNCIL_MAX_JOBS "${COUNCIL_MAX_JOBS:-20}" >/dev/null || exit 1
-
 # Resolve the jobs state dir once in this process so the command-substitution
 # subshells in job_file/job_log inherit the memoized value instead of re-forking
 # a hash on every call.
@@ -76,6 +72,9 @@ run_sync() {
 # Detach a worker for the same query and return immediately. Stdout is the
 # job id (machine-readable); the fetch hint goes to stderr.
 run_async() {
+    # jobs_prune refuses a COUNCIL_MAX_JOBS that is not a whole number too, but
+    # only after the worker has started, so check it before any job exists.
+    whole_number_setting COUNCIL_MAX_JOBS "${COUNCIL_MAX_JOBS:-20}" >/dev/null || exit 1
     JOB_ID=$(jobs_generate_id)
     job_write "$JOB_ID" queued
     job_set "$JOB_ID" args "${PASS[*]+"${PASS[*]}"}"

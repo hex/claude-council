@@ -113,6 +113,7 @@ setup() {
     run --separate-stderr run_with_deadline 08 bash -c 'echo ran'
     [ "$status" -eq 0 ]
     [ "$output" = "ran" ]
+    [ "$stderr" = "" ]
 }
 
 @test "run_with_deadline: a deadline too long to fit is rejected before the command runs" {

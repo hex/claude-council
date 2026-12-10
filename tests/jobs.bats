@@ -177,6 +177,17 @@ wait_for_job() {
     [[ "$output" == *"unknown job"* ]]
 }
 
+@test "run-council --jobs: a COUNCIL_MAX_JOBS that is not a whole number still lists the jobs" {
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    local id
+    id=$(bash "$RUN_COUNCIL" --async --providers=codex -- "test question" | head -1)
+    wait_for_job "$id"
+    COUNCIL_MAX_JOBS=invalid run --separate-stderr bash "$RUN_COUNCIL" --jobs
+    [ "$status" -eq 0 ]
+    [ "$stderr" = "" ]
+    [[ "$output" == *"$id"*"completed"* ]]
+}
+
 @test "run-council --jobs: lists job ids with status" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     local id
