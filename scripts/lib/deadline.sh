@@ -2,6 +2,8 @@
 # ABOUTME: Runs a command under a wall-clock deadline without GNU timeout
 # ABOUTME: Portable to macOS and Git Bash; exit 143 means the deadline ended it
 
+source "$(dirname "${BASH_SOURCE[0]}")/count.sh"
+
 # Run the command after the seconds argument, ending it once the deadline
 # passes. Stdin, stdout and stderr pass through untouched (a background job
 # would otherwise read /dev/null on bash 3.2); the status is the command's
@@ -71,11 +73,11 @@ children_of() {
 
 # Usage: run_with_deadline <seconds> <command> [args...]
 run_with_deadline() {
-    local secs="$1"
+    local given="$1" secs
     shift
     local pid watchdog rc=0 verdict=0
-    if [[ ! "$secs" =~ ^[0-9]+$ ]]; then
-        echo "run_with_deadline: deadline must be a whole number of seconds, got '$secs'" >&2
+    if ! secs=$(whole_number "$given"); then
+        echo "run_with_deadline: deadline must be a whole number of seconds, got '$given'" >&2
         return 2
     fi
     if (( secs == 0 )); then

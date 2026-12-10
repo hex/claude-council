@@ -40,8 +40,9 @@ cache_key() {
 # reaches arithmetic only through whole_number.
 # Usage: age=$(cache_entry_age <cache_file> <now>) || <treat as expired>
 cache_entry_age() {
-    local timestamp
-    timestamp=$(whole_number "$(jq -r '.timestamp // empty' "$1" 2>/dev/null)") || return 1
+    local raw timestamp
+    raw=$(jq -r '.timestamp // empty' "$1" 2>/dev/null) || return 1
+    timestamp=$(whole_number "$raw") || return 1
     (( timestamp <= $2 )) || return 1
     echo "$(( $2 - timestamp ))"
 }

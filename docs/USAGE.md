@@ -347,7 +347,8 @@ EOF
 Safety properties: it never blocks on a clean tree, never re-gates a
 continuation already triggered by a stop hook, caps blocks per session at
 `max_iterations`, and any reviewer failure allows the stop. A `max_iterations`
-that is not a whole number turns the gate off, as any other malformed config does. Delete the file
+set to anything but a whole number turns the gate off, as any other malformed
+config does; a missing, `null` or `false` one counts as 1. Delete the file
 (or set `"enabled": false`) to turn it off. The reviewer is any provider
 script under `scripts/providers/`, `claude-cli`, `copilot-cli` and `opencode`
 included; a name that is not one allows every stop without a review or a

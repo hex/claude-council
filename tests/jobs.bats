@@ -115,6 +115,15 @@ wait_for_job() {
 # run-council.sh async lifecycle
 # ============================================================================
 
+@test "run-council --async: a COUNCIL_MAX_JOBS that is not a whole number stops before any job starts" {
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    COUNCIL_MAX_JOBS=invalid run --separate-stderr bash "$RUN_COUNCIL" --async --providers=codex -- "test question"
+    [ "$status" -eq 1 ]
+    [ "$output" = "" ]
+    [ "$stderr" = "Error: COUNCIL_MAX_JOBS needs a whole number, got: invalid" ]
+    [ ! -d "$COUNCIL_JOBS_DIR" ] || [ -z "$(ls -A "$COUNCIL_JOBS_DIR")" ]
+}
+
 @test "run-council --async: prints a job id and detaches" {
     export COUNCIL_FAKE_BEHAVIOR=valid
     run bash "$RUN_COUNCIL" --async --providers=codex -- "test question"

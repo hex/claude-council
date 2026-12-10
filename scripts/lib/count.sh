@@ -3,9 +3,9 @@
 # ABOUTME: Only 1 to 18 plain digits pass, read base-10, so a padded 08 is not octal
 
 # Bash arithmetic evaluates a variable's text as an expression, and an array
-# subscript in that text runs any $(...) inside it. A value that came from
-# outside the script therefore reaches (( )), $(( )) or a [[ -lt ]] comparison
-# only through whole_number. Eighteen digits always fit bash's 64-bit integers.
+# subscript in that text runs any $(...) inside it. whole_number lets through
+# only plain digits, so a value it passed is safe in (( )), $(( )) or a
+# [[ -lt ]] comparison. Eighteen digits always fit bash's 64-bit integers.
 
 # Prints <value> in base 10 when it is 1 to 18 digits and nothing else;
 # prints nothing and returns 1 otherwise.

@@ -64,14 +64,15 @@ model_verdict_file() {
 
 # True (exit 0) if a fresh "unavailable" verdict exists for this provider+model+key.
 model_unavailable_cached() {
-    local file ts now age
+    local file raw ts now age
     file="$(model_verdict_file "$1" "$2" "$3")"
     [[ -f "$file" ]] || return 1
     # A truncated or hand-edited entry yields a timestamp that is not plain
     # digits, which the arithmetic below would abort on under `set -e` or
     # evaluate as an expression. Treat it, or one in the future, as stale and
     # re-probe.
-    ts=$(whole_number "$(jq -r '.checked_at // empty' "$file" 2>/dev/null)") || return 1
+    raw=$(jq -r '.checked_at // empty' "$file" 2>/dev/null) || return 1
+    ts=$(whole_number "$raw") || return 1
     now=$(date +%s)
     (( ts <= now )) || return 1
     age=$((now - ts))

@@ -286,3 +286,11 @@ mf() {
     [ "$stderr" = "Error: COUNCIL_AVAILABILITY_TTL needs a whole number, got: ${value}" ]
     [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
 }
+
+@test "verdict cache: a verdict jq cannot read to the end is stale" {
+    mf 'model_unavailable_remember grok grok-4.5 abc123
+        f=$(model_verdict_file grok grok-4.5 abc123)
+        printf "{\"checked_at\":%s}\n{" "$(date +%s)" > "$f"
+        model_unavailable_cached grok grok-4.5 abc123'
+    [ "$status" -eq 1 ]
+}

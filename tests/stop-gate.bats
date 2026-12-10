@@ -285,3 +285,13 @@ arithmetic_payload() {
     [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
     [ ! -f "$COUNCIL_FAKE_STATE_DIR/calls.jsonl" ]
 }
+
+@test "stop-gate: a COUNCIL_MAX_JOBS that is not a whole number leaves the gate reviewing" {
+    # The gate never prunes jobs, so a setting only jobs_prune reads must not stop it.
+    enable_gate
+    dirty_diff
+    export COUNCIL_FAKE_BEHAVIOR=block-verdict
+    COUNCIL_MAX_JOBS=invalid run bash "$GATE" <<< "$(stop_event)"
+    [ "$status" -eq 0 ]
+    [ "$(jq -r .decision <<< "$output")" = "block" ]
+}

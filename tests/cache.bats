@@ -311,3 +311,9 @@ plant_entry() {
     [ "$stderr" = "Error: COUNCIL_CACHE_TTL needs a whole number, got: ${value}" ]
     [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
 }
+
+@test "cache_valid: an entry jq cannot read to the end is invalid" {
+    printf '{"timestamp":%s}\n{' "$(date +%s)" > "${TEST_CACHE_DIR}/broken.json"
+    run cache_valid broken
+    [ "$status" -eq 1 ]
+}

@@ -108,3 +108,16 @@ setup() {
     [ -z "$output" ]
     [ $(( $(date +%s) - started )) -lt 15 ]
 }
+
+@test "run_with_deadline: a deadline with a leading zero is read in base 10" {
+    run --separate-stderr run_with_deadline 08 bash -c 'echo ran'
+    [ "$status" -eq 0 ]
+    [ "$output" = "ran" ]
+}
+
+@test "run_with_deadline: a deadline too long to fit is rejected before the command runs" {
+    run --separate-stderr run_with_deadline 99999999999999999999 bash -c 'echo ran'
+    [ "$status" -eq 2 ]
+    [ "$output" = "" ]
+    [ "$stderr" = "run_with_deadline: deadline must be a whole number of seconds, got '99999999999999999999'" ]
+}
