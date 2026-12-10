@@ -267,3 +267,37 @@ mf() {
         [ "$(jq -r '.round1.grok.model_fallback' <<<"$output")" = "grok-latest" ]
     fi
 }
+
+@test "verdict cache: a verdict stamped in the future is stale" {
+    mf 'model_unavailable_remember grok grok-4.5 abc123
+        f=$(model_verdict_file grok grok-4.5 abc123)
+        jq -n --argjson t "$(( $(date +%s) + 3600 ))" "{checked_at: \$t}" > "$f"
+        model_unavailable_cached grok grok-4.5 abc123'
+    [ "$status" -eq 1 ]
+}
+
+@test "model_fallback.sh: a COUNCIL_AVAILABILITY_TTL that is not a whole number stops with its name and runs nothing" {
+    local value
+    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    mf 'model_unavailable_remember grok grok-4.5 abc123'
+    COUNCIL_AVAILABILITY_TTL="$value" run --separate-stderr "$HOST_BASH" -c \
+        "source '${MF_LIB}'; model_unavailable_cached grok grok-4.5 abc123"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: COUNCIL_AVAILABILITY_TTL needs a whole number, got: ${value}" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+}
+
+@test "verdict cache: a verdict jq cannot read to the end is stale" {
+    mf 'model_unavailable_remember grok grok-4.5 abc123
+        f=$(model_verdict_file grok grok-4.5 abc123)
+        printf "{\"checked_at\":%s}\n{" "$(date +%s)" > "$f"
+        model_unavailable_cached grok grok-4.5 abc123'
+    [ "$status" -eq 1 ]
+}
+
+@test "verdict cache: a verdict stays fresh under a jq that ends its lines with CRLF" {
+    install_crlf_jq
+    mf 'model_unavailable_remember grok grok-4.5 abc123
+        PATH="$CRLF_BIN:$PATH" model_unavailable_cached grok grok-4.5 abc123'
+    [ "$status" -eq 0 ]
+}

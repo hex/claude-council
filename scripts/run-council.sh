@@ -72,6 +72,9 @@ run_sync() {
 # Detach a worker for the same query and return immediately. Stdout is the
 # job id (machine-readable); the fetch hint goes to stderr.
 run_async() {
+    # jobs_prune refuses a COUNCIL_MAX_JOBS that is not a whole number too, but
+    # only after the worker has started, so check it before any job exists.
+    whole_number_setting COUNCIL_MAX_JOBS "${COUNCIL_MAX_JOBS:-20}" >/dev/null || exit 1
     JOB_ID=$(jobs_generate_id)
     job_write "$JOB_ID" queued
     job_set "$JOB_ID" args "${PASS[*]+"${PASS[*]}"}"

@@ -651,3 +651,17 @@ SAMPLE_MD=$'<think>\nweighing the options here\n</think>\n\n# Verdict\n\nUse **s
     run pane_retry_await "$watch" 1
     [ "$status" -eq 0 ]
 }
+
+@test "council_signal_*: a COUNCIL_HAS_TTY other than 1 signals nothing and runs nothing" {
+    # A [[ -eq ]] comparison is arithmetic, which runs a $(...) inside an array
+    # subscript; the flag is compared as text instead.
+    source "$LIB"
+    COUNCIL_HAS_TTY=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    run council_signal_state red
+    [ "$status" -eq 0 ]
+    [ "$output" = "" ]
+    run council_signal_attention
+    [ "$status" -eq 0 ]
+    [ "$output" = "" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+}

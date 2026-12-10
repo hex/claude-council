@@ -4,6 +4,7 @@
 
 LIB_MODEL_FALLBACK_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "${LIB_MODEL_FALLBACK_DIR}/cache.sh"
+source "${LIB_MODEL_FALLBACK_DIR}/count.sh"
 # provider_env_prefix lives in providers.sh; needed for key-hash derivation.
 source "${LIB_MODEL_FALLBACK_DIR}/providers.sh"
 
@@ -38,7 +39,7 @@ model_fallback_for() {
 # preferred id is a rolling alias the verdict's subject can move under it, so a
 # day-old verdict can indict a model the alias no longer serves.
 # COUNCIL_AVAILABILITY_TTL=0 disables the cache entirely.
-COUNCIL_AVAILABILITY_TTL="${COUNCIL_AVAILABILITY_TTL:-86400}"
+COUNCIL_AVAILABILITY_TTL=$(whole_number_setting COUNCIL_AVAILABILITY_TTL "${COUNCIL_AVAILABILITY_TTL:-86400}") || exit 1
 
 # Short digest of a provider's API key. Availability depends on the key
 # (region and tier), not on the provider name, so verdicts are scoped to it.
@@ -63,15 +64,19 @@ model_verdict_file() {
 
 # True (exit 0) if a fresh "unavailable" verdict exists for this provider+model+key.
 model_unavailable_cached() {
-    local file ts now age
+    local file raw ts now age
     file="$(model_verdict_file "$1" "$2" "$3")"
     [[ -f "$file" ]] || return 1
-    # A truncated or hand-edited entry yields a non-numeric timestamp, and the
-    # arithmetic below would then abort the run under `set -e`. Treat any
-    # unusable timestamp as epoch 0 — infinitely stale — and re-probe.
-    ts=$(jq -r '.checked_at // 0' "$file" 2>/dev/null || echo 0)
-    [[ "$ts" =~ ^[0-9]+$ ]] || ts=0
+    # A truncated or hand-edited entry yields a timestamp that is not plain
+    # digits, which the arithmetic below would abort on under `set -e` or
+    # evaluate as an expression. Treat it, or one in the future, as stale and
+    # re-probe.
+    raw=$(jq -r '.checked_at // empty' "$file" 2>/dev/null) || return 1
+    # jq's Windows build ends its lines with \r\n.
+    raw=${raw%$'\r'}
+    ts=$(whole_number "$raw") || return 1
     now=$(date +%s)
+    (( ts <= now )) || return 1
     age=$((now - ts))
     [[ $age -lt $COUNCIL_AVAILABILITY_TTL ]]
 }

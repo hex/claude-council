@@ -24,6 +24,11 @@ source "${SCRIPT_DIR}/lib/providers.sh"
 source "${SCRIPT_DIR}/lib/clock.sh"
 source "${SCRIPT_DIR}/lib/model_fallback.sh"
 source "${SCRIPT_DIR}/lib/deadline.sh"
+source "${SCRIPT_DIR}/lib/count.sh"
+
+# Checked here rather than where the run ends: it reaches arithmetic, and a
+# bad value should stop the run before any seat is paid for.
+COUNCIL_ATTENTION_THRESHOLD=$(whole_number_setting COUNCIL_ATTENTION_THRESHOLD "${COUNCIL_ATTENTION_THRESHOLD:-2000}") || exit 1
 
 usage() {
     cat >&2 << 'EOF'
@@ -1239,8 +1244,7 @@ else
 fi
 
 COUNCIL_ELAPSED_MS=$(( $(now_ms) - COUNCIL_START_MS ))
-COUNCIL_ATTENTION_THRESHOLD_MS="${COUNCIL_ATTENTION_THRESHOLD:-2000}"
-if [[ $COUNCIL_ELAPSED_MS -ge $COUNCIL_ATTENTION_THRESHOLD_MS ]]; then
+if [[ $COUNCIL_ELAPSED_MS -ge $COUNCIL_ATTENTION_THRESHOLD ]]; then
     council_signal_attention
 fi
 

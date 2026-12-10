@@ -100,9 +100,29 @@ wait_for_job() {
     [[ -f "${COUNCIL_JOBS_DIR}/new2.json" ]]
 }
 
+@test "jobs: a COUNCIL_MAX_JOBS that is not a whole number stops with its name and runs nothing" {
+    # jobs_prune does arithmetic on it, and bash runs a $(...) inside an array
+    # subscript when arithmetic evaluates a value.
+    local value
+    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    COUNCIL_MAX_JOBS="$value" run --separate-stderr "$HOST_BASH" -c "source '${JOBS_LIB}'; jobs_prune"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: COUNCIL_MAX_JOBS needs a whole number, got: ${value}" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+}
+
 # ============================================================================
 # run-council.sh async lifecycle
 # ============================================================================
+
+@test "run-council --async: a COUNCIL_MAX_JOBS that is not a whole number stops before any job starts" {
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    COUNCIL_MAX_JOBS=invalid run --separate-stderr bash "$RUN_COUNCIL" --async --providers=codex -- "test question"
+    [ "$status" -eq 1 ]
+    [ "$output" = "" ]
+    [ "$stderr" = "Error: COUNCIL_MAX_JOBS needs a whole number, got: invalid" ]
+    [ ! -d "$COUNCIL_JOBS_DIR" ] || [ -z "$(ls -A "$COUNCIL_JOBS_DIR")" ]
+}
 
 @test "run-council --async: prints a job id and detaches" {
     export COUNCIL_FAKE_BEHAVIOR=valid
@@ -155,6 +175,17 @@ wait_for_job() {
     run bash "$RUN_COUNCIL" --result=council-doesnotexist
     [ "$status" -eq 1 ]
     [[ "$output" == *"unknown job"* ]]
+}
+
+@test "run-council --jobs: a COUNCIL_MAX_JOBS that is not a whole number still lists the jobs" {
+    export COUNCIL_FAKE_BEHAVIOR=valid
+    local id
+    id=$(bash "$RUN_COUNCIL" --async --providers=codex -- "test question" | head -1)
+    wait_for_job "$id"
+    COUNCIL_MAX_JOBS=invalid run --separate-stderr bash "$RUN_COUNCIL" --jobs
+    [ "$status" -eq 0 ]
+    [ "$stderr" = "" ]
+    [[ "$output" == *"$id"*"completed"* ]]
 }
 
 @test "run-council --jobs: lists job ids with status" {

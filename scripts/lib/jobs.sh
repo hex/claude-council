@@ -4,6 +4,7 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/hash.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/deadline.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/count.sh"
 
 # State directory resolution: explicit override, else plugin data dir, else
 # tmp - namespaced by a hash of the workspace root so concurrent projects
@@ -81,10 +82,13 @@ jobs_list() {
 }
 
 # Drop the oldest terminal-status jobs beyond COUNCIL_MAX_JOBS. Queued and
-# running jobs are never pruned regardless of age.
+# running jobs are never pruned regardless of age. Returns 1 naming the setting
+# when COUNCIL_MAX_JOBS is not a whole number, which arithmetic would evaluate.
+# The check lives here, not where this file loads, because the stop gate
+# sources this file and never prunes.
 jobs_prune() {
-    local max="${COUNCIL_MAX_JOBS:-20}"
-    local dir f status
+    local max dir f status
+    max=$(whole_number_setting COUNCIL_MAX_JOBS "${COUNCIL_MAX_JOBS:-20}") || return 1
     dir=$(jobs_state_dir)
     # Ordering by mtime is the point, and find offers no portable way to sort.
     # The names are job ids this file generates, so they hold no whitespace.

@@ -612,6 +612,8 @@ Reviews `git diff HEAD` through one provider using the
 stop-review-gate prompt; blocks only on first-line BLOCK:.
 Loop guards: stop_hook_active check + per-session block
 counter capped at max_iterations. Reviewer failure => allow.
+max_iterations, the counter and COUNCIL_TIMEOUT pass only as
+plain digits (whole_number); any other value => allow.
 ```
 
 ### Claude Desktop extension (`extension/`)
@@ -1022,7 +1024,7 @@ claude-council/
 │       ├── cache.sh             # Caching utilities
 │       ├── cli-stderr.sh        # The error line a CLI provider reports on a timeout or failure (the end of its stderr, colour codes removed)
 │       ├── clock.sh             # Millisecond clock shared by the scripts that time a seat or a run
-│       ├── count.sh             # require_count: a count argument must be a whole number of 1 or more, read base-10
+│       ├── count.sh             # whole_number: 1 to 18 plain digits, read base-10, checked before a value from a file or the environment reaches arithmetic; whole_number_setting, require_count
 │       ├── codex-home.sh        # The CODEX_HOME a codex seat runs under, for the council seat and the heads-up check
 │       ├── deadline.sh          # Wall-clock bound for a command (no GNU timeout on macOS or Git Bash) + process-tree signalling
 │       ├── display.sh           # Streaming tmux pane + iTerm2 lifecycle
@@ -1079,6 +1081,7 @@ claude-council/
 │   ├── check-status.bats
 │   ├── check-status-probe.bats  # The probes themselves: endpoints, --max-time, keys off the argv
 │   ├── cli-providers.bats       # CLI providers (codex, antigravity, grok-cli, kimi-cli, cursor-cli, claude-cli, copilot-cli, opencode, ollama)
+│   ├── count.bats               # whole_number: only plain digits reach arithmetic
 │   ├── deadline.bats            # run_with_deadline: stdin passthrough, own status, 143 at the deadline
 │   ├── display.bats
 │   ├── export.bats
@@ -1186,3 +1189,5 @@ claude-council/
 | `COUNCIL_VERBOSITY` | standard | Response style: `brief` / `standard` / `detailed` (prepended to all providers' system prompts) |
 | `OPENAI_REASONING_EFFORT` | medium | Reasoning model effort |
 | `PERPLEXITY_RECENCY` | - | Search recency filter |
+
+`COUNCIL_MAX_TOKENS`, `COUNCIL_MAX_RETRIES`, `COUNCIL_RETRY_DELAY`, `COUNCIL_CACHE_TTL`, `COUNCIL_AVAILABILITY_TTL`, `COUNCIL_MAX_JOBS` and `COUNCIL_ATTENTION_THRESHOLD` take a whole number: 1 to 18 digits and nothing else, read in base 10. An empty one takes the default. Each reaches bash arithmetic, which evaluates a value as an expression, so `whole_number_setting` (`lib/count.sh`) checks it before any arithmetic reads it, and any other value stops the run, the seat or the `--async` launch with an error naming the setting. Most libraries check theirs when they load; `jobs_prune` and the start of `--async` check `COUNCIL_MAX_JOBS`, so the stop gate, `--jobs`, `--result` and `--cancel` never read it. The stop gate allows the stop on such a `COUNCIL_TIMEOUT`.
