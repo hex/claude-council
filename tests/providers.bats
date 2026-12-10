@@ -1406,3 +1406,16 @@ run_e2e() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"OK"* ]]
 }
+
+@test "providers: a COUNCIL_MAX_TOKENS that is not a whole number stops the seat with its name and runs nothing" {
+    # bump_for_reasoning multiplies it, and bash runs a $(...) inside an array
+    # subscript when arithmetic evaluates a value.
+    local value
+    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    FAKE_BODY='{"choices":[{"message":{"content":"x"}}]}'
+    run_provider openrouter.sh "hi" OPENROUTER_API_KEY=k COUNCIL_MAX_TOKENS="$value"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: COUNCIL_MAX_TOKENS needs a whole number, got: ${value}" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+    [ ! -s "$DATA_FILE" ]
+}

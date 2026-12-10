@@ -69,6 +69,7 @@ run_retry() {
         FAKE_COUNT_FILE="$COUNT_FILE" \
         COUNCIL_RETRY_DELAY=0 \
         COUNCIL_MAX_RETRIES=3 \
+        "$@" \
         bash "$RUNNER"
 }
 
@@ -183,4 +184,28 @@ ensure_body() {
     [ "$status" -eq 0 ]
     [ "$(jq -r '.http_status // "absent"' <<<"$output")" = "absent" ]
     [ "$(jq -r '.choices[0].message.content' <<<"$output")" = "hi" ]
+}
+
+# Both settings reach bash arithmetic, which runs a $(...) inside an array
+# subscript, so anything but a whole number stops the run before curl.
+@test "retry.sh: a COUNCIL_MAX_RETRIES that is not a whole number stops with its name and runs nothing" {
+    steps '0\t200\t{"ok":true}\n'
+    local value
+    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    run_retry COUNCIL_MAX_RETRIES="$value"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: COUNCIL_MAX_RETRIES needs a whole number, got: ${value}" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+    [ ! -f "$COUNT_FILE" ]
+}
+
+@test "retry.sh: a COUNCIL_RETRY_DELAY that is not a whole number stops with its name and runs nothing" {
+    steps '0\t503\t\n0\t200\t{"ok":true}\n'
+    local value
+    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    run_retry COUNCIL_RETRY_DELAY="$value"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: COUNCIL_RETRY_DELAY needs a whole number, got: ${value}" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+    [ ! -f "$COUNT_FILE" ]
 }

@@ -1024,3 +1024,16 @@ env_reporting_provider() {
     [[ "$seen" == *" XAI_API_KEY "* ]]
     [[ "$seen" != *" GEMINI_API_KEY "* ]]
 }
+
+@test "query-council: a COUNCIL_ATTENTION_THRESHOLD that is not a whole number stops before any seat runs" {
+    # The threshold reaches bash arithmetic, which runs a $(...) inside an array
+    # subscript, so it is checked before the run rather than at its end.
+    write_stub alpha
+    local value
+    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    COUNCIL_ATTENTION_THRESHOLD="$value" run_council --providers=alpha -- "question"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: COUNCIL_ATTENTION_THRESHOLD needs a whole number, got: ${value}" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+    [ ! -s "$CALLS_LOG" ]
+}

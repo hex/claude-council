@@ -2,9 +2,12 @@
 # ABOUTME: Shared retry logic for API calls with exponential backoff
 # ABOUTME: Source this file and use curl_with_retry instead of curl
 
-# Configuration via environment variables
-COUNCIL_MAX_RETRIES="${COUNCIL_MAX_RETRIES:-3}"
-COUNCIL_RETRY_DELAY="${COUNCIL_RETRY_DELAY:-1}"
+source "$(dirname "${BASH_SOURCE[0]}")/count.sh"
+
+# Configuration via environment variables. Both counts reach arithmetic, so
+# anything but a whole number stops the seat before its first request.
+COUNCIL_MAX_RETRIES=$(whole_number_setting COUNCIL_MAX_RETRIES "${COUNCIL_MAX_RETRIES:-3}") || exit 1
+COUNCIL_RETRY_DELAY=$(whole_number_setting COUNCIL_RETRY_DELAY "${COUNCIL_RETRY_DELAY:-1}") || exit 1
 COUNCIL_TIMEOUT="${COUNCIL_TIMEOUT:-300}"  # seconds per request (reasoning models need more time)
 
 # Write a curl --config file (mode 600) holding header lines, echo its path.

@@ -100,6 +100,17 @@ wait_for_job() {
     [[ -f "${COUNCIL_JOBS_DIR}/new2.json" ]]
 }
 
+@test "jobs: a COUNCIL_MAX_JOBS that is not a whole number stops with its name and runs nothing" {
+    # jobs_prune does arithmetic on it, and bash runs a $(...) inside an array
+    # subscript when arithmetic evaluates a value.
+    local value
+    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    COUNCIL_MAX_JOBS="$value" run --separate-stderr "$HOST_BASH" -c "source '${JOBS_LIB}'; jobs_prune"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "Error: COUNCIL_MAX_JOBS needs a whole number, got: ${value}" ]
+    [ ! -e "${BATS_TEST_TMPDIR}/ran" ]
+}
+
 # ============================================================================
 # run-council.sh async lifecycle
 # ============================================================================

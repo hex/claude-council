@@ -81,12 +81,12 @@ council_probe_tty() {
 # Sets the iTerm2 tab color via /dev/tty when a controlling tty is available.
 # Caller must have set COUNCIL_HAS_TTY=1 after probing earlier in the flow.
 council_signal_state() {
-    [[ "${COUNCIL_HAS_TTY:-0}" -eq 1 ]] || return 0
+    [[ "${COUNCIL_HAS_TTY:-0}" == 1 ]] || return 0
     it2_set_tab_color "$1" >/dev/tty 2>&1
 }
 
 council_signal_attention() {
-    [[ "${COUNCIL_HAS_TTY:-0}" -eq 1 ]] || return 0
+    [[ "${COUNCIL_HAS_TTY:-0}" == 1 ]] || return 0
     it2_attention start >/dev/tty 2>&1
 }
 
