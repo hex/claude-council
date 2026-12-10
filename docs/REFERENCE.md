@@ -542,6 +542,8 @@ export COUNCIL_CLI_TIMEOUT=1200 # default: 1200 seconds per CLI-provider run
 
 Timeouts fail fast (no retry) to prevent blocking on hung providers.
 
+These settings, `COUNCIL_CACHE_TTL` and `COUNCIL_MAX_TOKENS` take a whole number of 1 to 18 digits. Any other value, such as `5m` or `-1`, stops the run with an error that names the setting.
+
 Retries apply to the API providers, whose requests go through `curl`; a
 transient 429 or 5xx is worth another attempt. The CLI providers get a single
 attempt, because a CLI that is merely slow is not a transient failure and

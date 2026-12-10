@@ -4,6 +4,15 @@ All notable changes to claude-council are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to a `YYYY.M.BUILD` versioning scheme where `BUILD` resets each month.
 
+## Unreleased
+
+### Security
+- A file in the project could run a command through bash arithmetic, which evaluates a value as an expression and runs a `$(...)` inside an array subscript. A repository that shipped `.claude/council-stop-gate.json` with such a `max_iterations` ran it when a turn ended, for anyone with the plugin installed and no seat set up; an entry under `.claude/council-cache` with such a `timestamp` ran it on the next council query. The stop gate's `max_iterations` and per-session counter, a cache entry's `timestamp` and a model verdict's `checked_at` now pass only as 1 to 18 plain digits, read in base 10. A gate config with any other `max_iterations` is off, any other counter allows the stop, and a cache entry or verdict with any other timestamp, or one in the future, counts as expired. Reported by bnmani. (`GHSA-7pfw-58m6-2r49`)
+- `COUNCIL_CACHE_TTL`, `COUNCIL_AVAILABILITY_TTL`, `COUNCIL_MAX_TOKENS`, `COUNCIL_MAX_RETRIES`, `COUNCIL_RETRY_DELAY`, `COUNCIL_MAX_JOBS` and `COUNCIL_ATTENTION_THRESHOLD` reached the same arithmetic. A value that is not a whole number now stops the run, or the seat, with an error that names the setting, such as `Error: COUNCIL_CACHE_TTL needs a whole number, got: 1h`. The stop gate allows the stop when `COUNCIL_TIMEOUT` is not a whole number.
+
+### Fixed
+- A count longer than 18 digits, given to `--turns last:N`, `--tool-results` or a `COUNCIL_HEADS_UP_*` setting, now stops with an error instead of wrapping to another number.
+
 ## 2026.12.2
 
 ### Fixed

@@ -612,6 +612,8 @@ Reviews `git diff HEAD` through one provider using the
 stop-review-gate prompt; blocks only on first-line BLOCK:.
 Loop guards: stop_hook_active check + per-session block
 counter capped at max_iterations. Reviewer failure => allow.
+max_iterations, the counter and COUNCIL_TIMEOUT pass only as
+plain digits (whole_number); any other value => allow.
 ```
 
 ### Claude Desktop extension (`extension/`)
@@ -1186,3 +1188,5 @@ claude-council/
 | `COUNCIL_VERBOSITY` | standard | Response style: `brief` / `standard` / `detailed` (prepended to all providers' system prompts) |
 | `OPENAI_REASONING_EFFORT` | medium | Reasoning model effort |
 | `PERPLEXITY_RECENCY` | - | Search recency filter |
+
+`COUNCIL_MAX_TOKENS`, `COUNCIL_MAX_RETRIES`, `COUNCIL_RETRY_DELAY`, `COUNCIL_CACHE_TTL`, `COUNCIL_AVAILABILITY_TTL`, `COUNCIL_MAX_JOBS` and `COUNCIL_ATTENTION_THRESHOLD` take a whole number: 1 to 18 digits and nothing else, read in base 10. Each reaches bash arithmetic, which evaluates a value as an expression, so `whole_number_setting` (`lib/count.sh`) checks it where its library loads and any other value stops the run, or the seat, with an error naming the setting. The stop gate allows the stop on such a `COUNCIL_TIMEOUT`.
