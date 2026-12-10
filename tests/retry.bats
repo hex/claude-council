@@ -191,7 +191,7 @@ ensure_body() {
 @test "retry.sh: a COUNCIL_MAX_RETRIES that is not a whole number stops with its name and runs nothing" {
     steps '0\t200\t{"ok":true}\n'
     local value
-    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    value=$(printf 'PATH[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
     run_retry COUNCIL_MAX_RETRIES="$value"
     [ "$status" -eq 1 ]
     [ "$stderr" = "Error: COUNCIL_MAX_RETRIES needs a whole number, got: ${value}" ]
@@ -202,7 +202,7 @@ ensure_body() {
 @test "retry.sh: a COUNCIL_RETRY_DELAY that is not a whole number stops with its name and runs nothing" {
     steps '0\t503\t\n0\t200\t{"ok":true}\n'
     local value
-    value=$(printf 'x[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
+    value=$(printf 'PATH[$(touch %q)]' "${BATS_TEST_TMPDIR}/ran")
     run_retry COUNCIL_RETRY_DELAY="$value"
     [ "$status" -eq 1 ]
     [ "$stderr" = "Error: COUNCIL_RETRY_DELAY needs a whole number, got: ${value}" ]
