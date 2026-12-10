@@ -1024,7 +1024,7 @@ claude-council/
 │       ├── cache.sh             # Caching utilities
 │       ├── cli-stderr.sh        # The error line a CLI provider reports on a timeout or failure (the end of its stderr, colour codes removed)
 │       ├── clock.sh             # Millisecond clock shared by the scripts that time a seat or a run
-│       ├── count.sh             # require_count: a count argument must be a whole number of 1 or more, read base-10
+│       ├── count.sh             # whole_number: 1 to 18 plain digits, read base-10, the only way a value from outside reaches arithmetic; whole_number_setting, require_count
 │       ├── codex-home.sh        # The CODEX_HOME a codex seat runs under, for the council seat and the heads-up check
 │       ├── deadline.sh          # Wall-clock bound for a command (no GNU timeout on macOS or Git Bash) + process-tree signalling
 │       ├── display.sh           # Streaming tmux pane + iTerm2 lifecycle
@@ -1081,6 +1081,7 @@ claude-council/
 │   ├── check-status.bats
 │   ├── check-status-probe.bats  # The probes themselves: endpoints, --max-time, keys off the argv
 │   ├── cli-providers.bats       # CLI providers (codex, antigravity, grok-cli, kimi-cli, cursor-cli, claude-cli, copilot-cli, opencode, ollama)
+│   ├── count.bats               # whole_number: only plain digits reach arithmetic
 │   ├── deadline.bats            # run_with_deadline: stdin passthrough, own status, 143 at the deadline
 │   ├── display.bats
 │   ├── export.bats
